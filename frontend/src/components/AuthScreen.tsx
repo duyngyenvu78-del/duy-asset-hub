@@ -937,7 +937,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     {submitting ? "Đang vào hệ thống..." : "Đăng nhập"}
                   </button>
 
-                  <button
+                  {false && (<button
                     type="button"
                     onClick={() => {
                       clearAlerts();
@@ -946,7 +946,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     style={darkSecondaryBtn}
                   >
                     Tạo tài khoản mới
-                  </button>
+                  </button>)}
                 </form>
 
                 {rememberedList.length > 0 && (
