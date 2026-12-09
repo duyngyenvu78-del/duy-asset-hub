@@ -546,7 +546,7 @@ export function App() {
   const [newAccName, setNewAccName] = useState("");
   const [newAccUser, setNewAccUser] = useState("");
   const [newAccDept, setNewAccDept] = useState("Phòng Kỹ thuật A2");
-  const [newAccPass, setNewAccPass] = useState("123");
+  const [newAccPass, setNewAccPass] = useState("");
   const [newAccPosition, setNewAccPosition] = useState("Kỹ thuật viên thiết bị");
   const [newAccFuncRole, setNewAccFuncRole] = useState("Nhân viên Bảo trì thiết bị");
   const [newAccRole, setNewAccRole] = useState<"admin" | "staff">("staff");
@@ -3292,7 +3292,7 @@ export function App() {
                     if (accounts.some((a) => a.username.toLowerCase() === cleanUser)) return;
                     const created: any = {
                     username: cleanUser,
-                    password: newAccPass.trim() || "123",
+                    password: newAccPass.trim(),
                     fullName: cleanName,
                     role: "staff",
                     department: newAccDept.trim() || "Phòng Kỹ thuật A2",
@@ -3303,7 +3303,7 @@ export function App() {
                     addLog("Hồ sơ & Phân quyền", `Thêm tài khoản ${cleanName} (${cleanUser}) với vai trò ${newAccRole.toUpperCase()}`);
                     setNewAccName("");
                     setNewAccUser("");
-                  setNewAccPass("123");
+                  setNewAccPass("");
                   }}
                   style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr)) auto", gap: "12px", alignItems: "end" }}
                 >
