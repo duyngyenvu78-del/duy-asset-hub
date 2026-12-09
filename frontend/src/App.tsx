@@ -546,6 +546,9 @@ export function App() {
   const [newAccName, setNewAccName] = useState("");
   const [newAccUser, setNewAccUser] = useState("");
   const [newAccDept, setNewAccDept] = useState("Phòng Kỹ thuật A2");
+  const [newAccPass, setNewAccPass] = useState("123");
+  const [newAccPosition, setNewAccPosition] = useState("Kỹ thuật viên thiết bị");
+  const [newAccFuncRole, setNewAccFuncRole] = useState("Nhân viên Bảo trì thiết bị");
   const [newAccRole, setNewAccRole] = useState<"admin" | "staff">("staff");
 
   // Form thêm / sửa sản phẩm (đóng mở gọn gàng)
@@ -3287,43 +3290,125 @@ export function App() {
                     const cleanName = newAccName.trim() || cleanUser;
                     if (!cleanUser) return;
                     if (accounts.some((a) => a.username.toLowerCase() === cleanUser)) return;
-                    const created: SavedAccount = {
-                      username: cleanUser,
-                      password: "",
-                      fullName: cleanName,
-                      role: newAccRole,
-                      department: newAccDept.trim() || "Văn phòng chính",
-                    };
+                    const created: any = {
+                    username: cleanUser,
+                    password: newAccPass.trim() || "123",
+                    fullName: cleanName,
+                    role: "staff",
+                    department: newAccDept.trim() || "Phòng Kỹ thuật A2",
+                    position: newAccPosition.trim() || "Nhân viên chuyên môn",
+                    functionalRole: newAccFuncRole,
+                  };
                     setAccounts((prev) => [...prev, created]);
                     addLog("Hồ sơ & Phân quyền", `Thêm tài khoản ${cleanName} (${cleanUser}) với vai trò ${newAccRole.toUpperCase()}`);
                     setNewAccName("");
                     setNewAccUser("");
+                  setNewAccPass("123");
                   }}
                   style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr)) auto", gap: "12px", alignItems: "end" }}
                 >
+                <>
                   <div>
-                    <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: "5px" }}>Họ và tên</div>
-                    <input style={inputModern} placeholder="VD: Lê Minh Khoa" value={newAccName} onChange={(e) => setNewAccName(e.target.value)} />
+                    <label style={{ display: "block", fontSize: "0.78rem", color: "#94a3b8", marginBottom: "6px" }}>
+                      Họ và tên nhân viên *
+                    </label>
+                    <input
+                      value={newAccName}
+                      onChange={(e) => setNewAccName(e.target.value)}
+                      placeholder="VD: Lê Minh Khoa"
+                      style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", background: "rgba(9, 15, 29, 0.9)", border: "1px solid rgba(71, 85, 105, 0.65)", color: "#f8fafc", boxSizing: "border-box" }}
+                    />
                   </div>
                   <div>
-                    <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: "5px" }}>Tên đăng nhập *</div>
-                    <input style={inputModern} placeholder="VD: khoale02" value={newAccUser} onChange={(e) => setNewAccUser(e.target.value)} />
+                    <label style={{ display: "block", fontSize: "0.78rem", color: "#94a3b8", marginBottom: "6px" }}>
+                      Tên đăng nhập *
+                    </label>
+                    <input
+                      value={newAccUser}
+                      onChange={(e) => setNewAccUser(e.target.value)}
+                      placeholder="VD: khoale02"
+                      style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", background: "rgba(9, 15, 29, 0.9)", border: "1px solid rgba(71, 85, 105, 0.65)", color: "#f8fafc", boxSizing: "border-box" }}
+                    />
                   </div>
                   <div>
-                    <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: "5px" }}>Phòng ban</div>
-                    <input style={inputModern} value={newAccDept} onChange={(e) => setNewAccDept(e.target.value)} />
+                    <label style={{ display: "block", fontSize: "0.78rem", color: "#94a3b8", marginBottom: "6px" }}>
+                      Mật khẩu cấp cho nhân viên *
+                    </label>
+                    <input
+                      type="text"
+                      value={newAccPass}
+                      onChange={(e) => setNewAccPass(e.target.value)}
+                      placeholder="VD: 123456"
+                      style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", background: "rgba(9, 15, 29, 0.9)", border: "1px solid rgba(71, 85, 105, 0.65)", color: "#f8fafc", boxSizing: "border-box" }}
+                    />
                   </div>
                   <div>
-                    <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: "5px" }}>Vai trò</div>
-                    <select style={inputModern} value={newAccRole} onChange={(e) => setNewAccRole(e.target.value === "admin" ? "admin" : "staff")}>
-                      <option value="staff">STAFF (Nhân viên)</option>
-                      
+                    <label style={{ display: "block", fontSize: "0.78rem", color: "#94a3b8", marginBottom: "6px" }}>
+                      Phòng ban
+                    </label>
+                    <select
+                      value={newAccDept || "Phòng Kỹ thuật A2"}
+                      onChange={(e) => {
+                        const d = e.target.value;
+                        setNewAccDept(d);
+                        const firstPos = DEPT_CONFIG[d]?.positions?.[0] || "";
+                        if (firstPos) setNewAccPosition(firstPos);
+                        const defRoleCode = DEPT_CONFIG[d]?.defaultRole;
+                        const foundRole = ROLE_BY_FUNCTION.find((r) => r.value === defRoleCode);
+                        if (foundRole) setNewAccFuncRole(foundRole.label);
+                      }}
+                      style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", background: "rgba(9, 15, 29, 0.9)", border: "1px solid rgba(71, 85, 105, 0.65)", color: "#f8fafc" }}
+                    >
+                      {Object.keys(DEPT_CONFIG).map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
                     </select>
                   </div>
-                  <button type="submit" style={primaryBtn}>
-                    + Thêm tài khoản
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.78rem", color: "#94a3b8", marginBottom: "6px" }}>
+                      Chức vụ theo phòng ban
+                    </label>
+                    <select
+                      value={newAccPosition}
+                      onChange={(e) => setNewAccPosition(e.target.value)}
+                      style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", background: "rgba(9, 15, 29, 0.9)", border: "1px solid rgba(71, 85, 105, 0.65)", color: "#f8fafc" }}
+                    >
+                      {(DEPT_CONFIG[newAccDept || "Phòng Kỹ thuật A2"]?.positions || Object.values(DEPT_CONFIG).flatMap((x) => x.positions)).map((pos) => (
+                        <option key={pos} value={pos}>{pos}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.78rem", color: "#94a3b8", marginBottom: "6px" }}>
+                      Vai trò chức năng (Chỉ cấp quyền nhân viên)
+                    </label>
+                    <select
+                      value={newAccFuncRole}
+                      onChange={(e) => setNewAccFuncRole(e.target.value)}
+                      style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", background: "rgba(9, 15, 29, 0.9)", border: "1px solid rgba(71, 85, 105, 0.65)", color: "#f8fafc" }}
+                    >
+                      {ROLE_BY_FUNCTION.map((r) => (
+                        <option key={r.value} value={r.label}>{r.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="submit"
+                    style={{
+                      gridColumn: "1 / -1",
+                      padding: "11px 18px",
+                      borderRadius: "10px",
+                      border: "none",
+                      background: "linear-gradient(135deg, #2563eb, #3b82f6)",
+                      color: "#fff",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    + Thêm tài khoản nhân viên
                   </button>
-                </form>
+                </>
+              </form>
               </section>
             )}
 
@@ -3361,7 +3446,7 @@ export function App() {
                             <div style={{ fontSize: "0.9rem", color: "#f8fafc" }}>
                               <strong>{acc.fullName}</strong>{" "}
                               <span style={{ color: "#94a3b8" }}>
-                                ({acc.username}) • {acc.department}
+                                ({acc.username}) • {acc.department}{(acc as any).position ? ` • ${(acc as any).position}` : ``}{(acc as any).functionalRole ? ` • ${(acc as any).functionalRole}` : ``}
                               </span>
                             </div>
                             <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginTop: "3px" }}>
@@ -3389,7 +3474,7 @@ export function App() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const nextRole: "admin" | "staff" = acc.role === "admin" ? "staff" : "admin";
+                                  const nextRole: "admin" | "staff" = "staff";
                                   setAccounts((prev) =>
                                     prev.map((x) => (x.username === acc.username ? { ...x, role: nextRole } : x))
                                   );
