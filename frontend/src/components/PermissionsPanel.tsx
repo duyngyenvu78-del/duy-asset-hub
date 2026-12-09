@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 export type UserRole = "Admin" | "Nhân viên" | "Kiểm kê viên";
-
 export type PermKey =
   | "canEditAssets"
   | "canHandover"
@@ -12,12 +11,29 @@ export type PermKey =
 export interface ManagedUser {
   id: string;
   username: string;
+  password: string;
   fullName: string;
+  employeeCode?: string;
+  email?: string;
+  phone?: string;
+  dateOfBirth?: string;
+  position?: string;
+  address?: string;
   role: UserRole;
   active: boolean;
   department: string;
   permissions: Record<PermKey, boolean>;
 }
+
+const ACCOUNTS_KEY = "duy_asset_hub_accounts_v1";
+const CURRENT_USER_KEYS = [
+  "duy_asset_hub_current_user_v1",
+  "currentUser",
+  "authUser",
+  "user",
+  "sessionUser",
+  "duy_asset_hub_user",
+];
 
 const DEFAULT_PERMS_BY_ROLE: Record<UserRole, Record<PermKey, boolean>> = {
   Admin: {
@@ -51,87 +67,261 @@ const PERM_ITEMS: Array<{ key: PermKey; label: string; desc: string }> = [
   { key: "canManageUsers", label: "Cấp quyền & tài khoản", desc: "Tạo tài khoản, phân vai trò và khóa/mở quyền truy cập" },
 ];
 
-export const PermissionsPanel: React.FC = () => {
-  const [users, setUsers] = useState<ManagedUser[]>([
+function normalizeRole(rawRole: any): UserRole {
+  const r = String(rawRole || "").trim().toLowerCase();
+  if (r === "admin" || r === "quản trị viên") return "Admin";
+  if (r === "kiểm kê viên" || r === "auditor" || r === "inventory") return "Kiểm kê viên";
+  return "Nhân viên";
+}
+
+function toStorageRole(role: UserRole): "admin" | "staff" {
+  return role === "Admin" ? "admin" : "staff";
+}
+
+function getCurrentSessionUser(): any {
+  for (const k of CURRENT_USER_KEYS) {
+    try {
+      const raw = window.localStorage.getItem(k);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && parsed.username) return parsed;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+function loadSyncedUsers(): ManagedUser[] {
+  const fallback: ManagedUser[] = [
     {
       id: "u-admin",
       username: "admin",
+      password: "123",
       fullName: "Quản trị viên",
+      employeeCode: "NV-001",
+      email: "admin@duyassethub.vn",
+      phone: "0901234567",
+      position: "Quản trị hệ thống",
       role: "Admin",
       active: true,
-      department: "Quản lý hệ thống",
-      permissions: { ...DEFAULT_PERMS_BY_ROLE["Admin"] },
+      department: "Văn phòng chính",
+      permissions: { ...DEFAULT_PERMS_BY_ROLE.Admin },
     },
-    {
-      id: "u-staff-01",
-      username: "nhanvien01",
-      fullName: "Nhân viên tài sản",
-      role: "Nhân viên",
-      active: true,
-      department: "Phòng Kỹ thuật A2",
-      permissions: { ...DEFAULT_PERMS_BY_ROLE["Nhân viên"] },
-    },
-  ]);
+  ];
+  try {
+    const raw = window.localStorage.getItem(ACCOUNTS_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return fallback;
+    return parsed.map((item: any, idx: number) => {
+      const uiRole = item.uiRole ? normalizeRole(item.uiRole) : normalizeRole(item.role);
+      return {
+        id: item.id || `u-${item.username || idx}`,
+        username: String(item.username || `user${idx}`),
+        password: String(item.password || "123"),
+        fullName: String(item.fullName || item.name || item.username || "Nhân viên"),
+        employeeCode: item.employeeCode || "",
+        email: item.email || "",
+        phone: item.phone || "",
+        dateOfBirth: item.dateOfBirth || "",
+        position: item.position || "",
+        address: item.address || "",
+        role: uiRole,
+        active: item.active !== false,
+        department: item.department || "Văn phòng chính",
+        permissions: {
+          ...DEFAULT_PERMS_BY_ROLE[uiRole],
+          ...(item.permissions || {}),
+          canManageUsers: uiRole === "Admin" ? Boolean(item.permissions?.canManageUsers ?? true) : false,
+        },
+      };
+    });
+  } catch {
+    return fallback;
+  }
+}
 
-  // Danh sách nhiều tài khoản đang được chọn để cấp quyền hàng loạt
-  const [selectedIds, setSelectedIds] = useState<string[]>(["u-staff-01"]);
-  const [username, setUsername] = useState<string>("");
-  const [fullName, setFullName] = useState<string>("");
+function saveSyncedUsers(users: ManagedUser[]) {
+  try {
+    const serialized = users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      password: u.password,
+      fullName: u.fullName,
+      name: u.fullName,
+      employeeCode: u.employeeCode || "",
+      email: u.email || "",
+      phone: u.phone || "",
+      dateOfBirth: u.dateOfBirth || "",
+      position: u.position || "",
+      address: u.address || "",
+      role: toStorageRole(u.role),
+      uiRole: u.role,
+      active: u.active,
+      department: u.department,
+      permissions: u.role === "Admin" ? u.permissions : { ...u.permissions, canManageUsers: false },
+    }));
+    window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(serialized));
+    window.dispatchEvent(new StorageEvent("storage", { key: ACCOUNTS_KEY, newValue: JSON.stringify(serialized) }));
+  } catch {}
+}
+
+export const PermissionsPanel: React.FC = () => {
+  const [users, setUsers] = useState<ManagedUser[]>(() => loadSyncedUsers());
+  const [sessionUser, setSessionUser] = useState<any>(() => getCurrentSessionUser());
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const init = loadSyncedUsers();
+    return init.length > 0 ? [init[0].id] : [];
+  });
+
+  const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
+  const [initialPassword, setInitialPassword] = useState("123");
+  const [department, setDepartment] = useState("Phòng Kỹ thuật A2");
   const [role, setRole] = useState<UserRole>("Nhân viên");
-  const [department, setDepartment] = useState<string>("Kho B1");
-  const [search, setSearch] = useState<string>("");
-  const [notice, setNotice] = useState<string>("");
+  const [notice, setNotice] = useState("");
 
-  const toggleSelectUser = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const isAdmin = useMemo(() => {
+    if (!sessionUser) return false;
+    const found = users.find((u) => u.username === sessionUser.username);
+    if (found) return found.role === "Admin";
+    return normalizeRole(sessionUser.role) === "Admin";
+  }, [sessionUser, users]);
+
+  const currentAccount = useMemo(() => {
+    if (!sessionUser) return users[0] || null;
+    return users.find((u) => u.username === sessionUser.username) || null;
+  }, [sessionUser, users]);
+
+  const [profileFullName, setProfileFullName] = useState("");
+  const [profileEmployeeCode, setProfileEmployeeCode] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
+  const [profilePhone, setProfilePhone] = useState("");
+  const [profileDob, setProfileDob] = useState("");
+  const [profilePosition, setProfilePosition] = useState("");
+  const [profileAddress, setProfileAddress] = useState("");
+  const [profileNewPassword, setProfileNewPassword] = useState("");
+  const [profileNotice, setProfileNotice] = useState("");
+
+  useEffect(() => {
+    if (currentAccount) {
+      setProfileFullName(currentAccount.fullName || "");
+      setProfileEmployeeCode(currentAccount.employeeCode || "");
+      setProfileEmail(currentAccount.email || "");
+      setProfilePhone(currentAccount.phone || "");
+      setProfileDob(currentAccount.dateOfBirth || "");
+      setProfilePosition(currentAccount.position || "");
+      setProfileAddress(currentAccount.address || "");
+    }
+  }, [currentAccount?.username]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === ACCOUNTS_KEY) {
+        setUsers(loadSyncedUsers());
+      }
+      setSessionUser(getCurrentSessionUser());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const updateAndPersistUsers = (updater: (prev: ManagedUser[]) => ManagedUser[]) => {
+    setUsers((prev) => {
+      const next = updater(prev);
+      saveSyncedUsers(next);
+      return next;
+    });
   };
 
-  const selectAllFiltered = (list: ManagedUser[]) => {
-    const ids = list.map((u) => u.id);
-    const allSelected = ids.length > 0 && ids.every((id) => selectedIds.includes(id));
-    if (allSelected) {
-      setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
-    } else {
-      setSelectedIds((prev) => Array.from(new Set([...prev, ...ids])));
+  const handleSaveMyProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentAccount) return;
+    if (!profileFullName.trim()) {
+      setProfileNotice("Vui lòng nhập Họ và tên của bạn.");
+      return;
     }
+    updateAndPersistUsers((prev) =>
+      prev.map((u) => {
+        if (u.username !== currentAccount.username) return u;
+        return {
+          ...u,
+          fullName: profileFullName.trim(),
+          employeeCode: profileEmployeeCode.trim(),
+          email: profileEmail.trim(),
+          phone: profilePhone.trim(),
+          dateOfBirth: profileDob.trim(),
+          position: profilePosition.trim(),
+          address: profileAddress.trim(),
+          password: profileNewPassword.trim() ? profileNewPassword.trim() : u.password,
+        };
+      })
+    );
+    for (const k of CURRENT_USER_KEYS) {
+      try {
+        const raw = window.localStorage.getItem(k);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.username === currentAccount.username) {
+            parsed.fullName = profileFullName.trim();
+            parsed.name = profileFullName.trim();
+            parsed.email = profileEmail.trim();
+            parsed.phone = profilePhone.trim();
+            window.localStorage.setItem(k, JSON.stringify(parsed));
+          }
+        }
+      } catch {}
+    }
+    setProfileNewPassword("");
+    setProfileNotice("Đã lưu thông tin cá nhân và đồng bộ lên hệ thống!");
   };
 
   const handleCreateUser = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanUser = username.trim().toLowerCase().replace(/\s+/g, "_");
-    if (!cleanUser) {
-      setNotice("Vui lòng nhập tên đăng nhập trước khi cấp tài khoản.");
+    if (!isAdmin) {
+      setNotice("Từ chối truy cập: Chỉ tài khoản Admin mới có quyền tạo tài khoản.");
+      return;
+    }
+    const cleanUser = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+    if (!cleanUser || !fullName.trim()) {
+      setNotice("Vui lòng nhập đầy đủ Họ tên và Tên đăng nhập.");
       return;
     }
     if (users.some((u) => u.username.toLowerCase() === cleanUser)) {
-      setNotice(`Tên đăng nhập "${cleanUser}" đã tồn tại.`);
+      setNotice(`Tên đăng nhập @${cleanUser} đã tồn tại trên hệ thống.`);
       return;
     }
-
     const newUser: ManagedUser = {
       id: `u-${Date.now()}`,
       username: cleanUser,
-      fullName: fullName.trim() || `Thành viên ${cleanUser}`,
+      password: initialPassword.trim() || "123",
+      fullName: fullName.trim(),
       role,
       active: true,
       department: department.trim() || "Văn phòng chính",
       permissions: { ...DEFAULT_PERMS_BY_ROLE[role] },
     };
-
-    setUsers((prev) => [...prev, newUser]);
-    setSelectedIds((prev) => [...prev, newUser.id]);
+    updateAndPersistUsers((prev) => [...prev, newUser]);
+    setSelectedIds([newUser.id]);
     setUsername("");
     setFullName("");
-    setNotice(`Đã thêm @${newUser.username} [${newUser.role}] và chọn sẵn để phân quyền.`);
+    setInitialPassword("123");
+    setNotice(`Admin đã tạo tài khoản @${newUser.username} (Mật khẩu: ${newUser.password}) với vai trò [${newUser.role}].`);
   };
 
   const handleCycleRole = (id: string) => {
+    if (!isAdmin) {
+      setNotice("Chỉ Admin mới có quyền thay đổi vai trò.");
+      return;
+    }
     const order: UserRole[] = ["Nhân viên", "Kiểm kê viên", "Admin"];
-    setUsers((prev) =>
+    updateAndPersistUsers((prev) =>
       prev.map((u) => {
         if (u.id !== id) return u;
+        if (u.username === "admin") {
+          setNotice("Không thể hạ vai trò của tài khoản quản trị gốc @admin.");
+          return u;
+        }
         const nextRole = order[(order.indexOf(u.role) + 1) % order.length];
         return {
           ...u,
@@ -143,11 +333,15 @@ export const PermissionsPanel: React.FC = () => {
   };
 
   const handleToggleLock = (id: string) => {
-    setUsers((prev) =>
+    if (!isAdmin) {
+      setNotice("Chỉ Admin mới có quyền khóa/mở khóa tài khoản.");
+      return;
+    }
+    updateAndPersistUsers((prev) =>
       prev.map((u) => {
         if (u.id !== id) return u;
         if (u.username === "admin") {
-          setNotice("Không nên khóa tài khoản quản trị gốc @admin.");
+          setNotice("Không thể khóa tài khoản quản trị gốc @admin.");
           return u;
         }
         return { ...u, active: !u.active };
@@ -155,467 +349,404 @@ export const PermissionsPanel: React.FC = () => {
     );
   };
 
-  // Bật hoặc tắt một quyền cho TẤT CẢ tài khoản đang được tích chọn
+  const handleDeleteUser = (id: string) => {
+    if (!isAdmin) return;
+    const target = users.find((u) => u.id === id);
+    if (!target || target.username === "admin") {
+      setNotice("Không thể xóa tài khoản quản trị gốc @admin.");
+      return;
+    }
+    updateAndPersistUsers((prev) => prev.filter((u) => u.id !== id));
+    setSelectedIds((prev) => prev.filter((x) => x !== id));
+    setNotice(`Đã xóa tài khoản @${target.username}.`);
+  };
+
   const setPermForSelected = (key: PermKey, allow: boolean) => {
-    if (selectedIds.length === 0) {
-      setNotice("Hãy tích chọn ít nhất 1 tài khoản ở danh sách bên trái trước.");
+    if (!isAdmin) {
+      setNotice("Chỉ Admin mới có quyền thay đổi phân quyền.");
       return;
     }
-    setUsers((prev) =>
-      prev.map((u) =>
-        selectedIds.includes(u.id)
-          ? {
-              ...u,
-              permissions: {
-                ...u.permissions,
-                [key]: allow,
-              },
-            }
-          : u
-      )
-    );
-    const label = PERM_ITEMS.find((p) => p.key === key)?.label || key;
-    setNotice(
-      `Đã ${allow ? "CẤP quyền" : "GỠ quyền"} "${label}" cho ${selectedIds.length} tài khoản đã chọn.`
+    if (selectedIds.length === 0) {
+      setNotice("Hãy tích chọn ít nhất 1 tài khoản ở danh sách trước.");
+      return;
+    }
+    updateAndPersistUsers((prev) =>
+      prev.map((u) => {
+        if (!selectedIds.includes(u.id)) return u;
+        if (u.username === "admin" && key === "canManageUsers" && !allow) return u;
+        if (u.role !== "Admin" && key === "canManageUsers" && allow) return u;
+        return {
+          ...u,
+          permissions: { ...u.permissions, [key]: allow },
+        };
+      })
     );
   };
 
-  // Áp dụng nhanh bộ quyền theo vai trò cho tất cả người đang chọn
-  const applyRolePresetToSelected = (presetRole: UserRole) => {
-    if (selectedIds.length === 0) {
-      setNotice("Hãy tích chọn ít nhất 1 tài khoản ở danh sách bên trái trước.");
-      return;
-    }
-    setUsers((prev) =>
-      prev.map((u) =>
-        selectedIds.includes(u.id)
-          ? {
-              ...u,
-              role: presetRole,
-              permissions: { ...DEFAULT_PERMS_BY_ROLE[presetRole] },
-            }
-          : u
-      )
-    );
-    setNotice(`Đã áp dụng bộ quyền [${presetRole}] cho ${selectedIds.length} tài khoản đã chọn.`);
+  const selectedUsers = users.filter((u) => selectedIds.includes(u.id));
+
+  const cardStyle: React.CSSProperties = {
+    background: "rgba(15, 23, 42, 0.72)",
+    border: "1px solid rgba(148, 163, 184, 0.2)",
+    borderRadius: "16px",
+    padding: "20px",
+    backdropFilter: "blur(14px)",
+    color: "#f8fafc",
   };
 
-  const filteredUsers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
-        u.username.toLowerCase().includes(q) ||
-        u.fullName.toLowerCase().includes(q) ||
-        u.role.toLowerCase().includes(q) ||
-        u.department.toLowerCase().includes(q)
-    );
-  }, [users, search]);
+  const inputStyle: React.CSSProperties = {
+    width: "100%",
+    padding: "10px 14px",
+    borderRadius: "10px",
+    background: "rgba(9, 15, 29, 0.88)",
+    border: "1px solid rgba(71, 85, 105, 0.65)",
+    color: "#f8fafc",
+    fontSize: "0.92rem",
+    boxSizing: "border-box",
+  };
 
-  const selectedUsers = useMemo(
-    () => users.filter((u) => selectedIds.includes(u.id)),
-    [users, selectedIds]
-  );
-
-  const stats = useMemo(() => {
-    const total = users.length;
-    const activeCount = users.filter((u) => u.active).length;
-    const adminCount = users.filter((u) => u.role === "Admin").length;
-    return { total, activeCount, adminCount };
-  }, [users]);
+  const disabledInputStyle: React.CSSProperties = {
+    ...inputStyle,
+    opacity: 0.65,
+    cursor: "not-allowed",
+    background: "rgba(15, 23, 42, 0.55)",
+  };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "18px", width: "100%" }}>
-      {/* Header & thống kê */}
-      <div
-        style={{
-          padding: "18px 22px",
-          borderRadius: "16px",
-          background: "linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(17, 24, 39, 0.78))",
-          border: "1px solid rgba(96, 165, 250, 0.22)",
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "12px",
-        }}
-      >
-        <div>
-          <h2 style={{ margin: 0, fontSize: "1.22rem", fontWeight: 700, color: "#f8fafc" }}>
-            Quản lý tài khoản & Cấp quyền hàng loạt
-          </h2>
-          <p style={{ margin: "4px 0 0", color: "#94a3b8", fontSize: "0.9rem" }}>
-            Tích chọn nhiều người cùng lúc để cấp quyền, đổi bộ quyền vai trò hoặc quản lý từng tài khoản
-          </p>
-        </div>
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-          <span style={{ padding: "6px 12px", borderRadius: "999px", background: "rgba(59, 130, 246, 0.14)", color: "#93c5fd", fontSize: "0.86rem", fontWeight: 600 }}>
-            Tổng: {stats.total} tài khoản
-          </span>
-          <span style={{ padding: "6px 12px", borderRadius: "999px", background: "rgba(16, 185, 129, 0.14)", color: "#6ee7b7", fontSize: "0.86rem", fontWeight: 600 }}>
-            Đã chọn: {selectedIds.length} người
-          </span>
-          <span style={{ padding: "6px 12px", borderRadius: "999px", background: "rgba(245, 158, 11, 0.14)", color: "#fcd34d", fontSize: "0.86rem", fontWeight: 600 }}>
-            Admin: {stats.adminCount}
-          </span>
-        </div>
-      </div>
-
-      {/* Form cấp tài khoản mới */}
-      <form
-        onSubmit={handleCreateUser}
-        style={{
-          padding: "18px 20px",
-          borderRadius: "16px",
-          background: "rgba(15, 23, 42, 0.78)",
-          border: "1px solid rgba(148, 163, 184, 0.18)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "14px",
-        }}
-      >
-        <h3 style={{ margin: 0, fontSize: "1.06rem", color: "#f8fafc" }}>
-          Cấp tài khoản người dùng mới
-        </h3>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-            gap: "12px",
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-            <label>Tên đăng nhập *</label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="VD: kho_b1, duyle..."
-            />
+    <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+      <div style={cardStyle}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "14px" }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: "1.08rem", color: "#38bdf8" }}>
+              Hồ sơ thông tin cá nhân của tôi
+            </h3>
+            <p style={{ margin: "4px 0 0", fontSize: "0.84rem", color: "#94a3b8" }}>
+              Nhân viên tự điền và cập nhật thông tin cá nhân. Tên đăng nhập, Phòng ban và Vai trò do Admin cấp cố định.
+            </p>
           </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-            <label>Họ tên</label>
-            <input
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="VD: Nguyễn Vũ Duy..."
-            />
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-            <label>Vai trò hệ thống</label>
-            <select value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
-              <option value="Nhân viên">Nhân viên</option>
-              <option value="Kiểm kê viên">Kiểm kê viên</option>
-              <option value="Admin">Admin</option>
-            </select>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-            <label>Phòng ban / Kho phụ trách</label>
-            <input
-              type="text"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              placeholder="VD: Kho B1, Phòng Kỹ thuật A2..."
-            />
-          </div>
-        </div>
-
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
-          <button
-            type="submit"
-            style={{
-              background: "#2563eb",
-              color: "#ffffff",
-              border: "none",
-              padding: "10px 20px",
-              cursor: "pointer",
-            }}
-          >
-            + Cấp tài khoản
-          </button>
-
-          {notice && (
-            <span style={{ color: "#38bdf8", fontSize: "0.9rem", fontWeight: 500 }}>
-              {notice}
+          {currentAccount && (
+            <span style={{
+              padding: "5px 12px",
+              borderRadius: "999px",
+              fontSize: "0.8rem",
+              fontWeight: 600,
+              background: isAdmin ? "rgba(56, 189, 248, 0.16)" : "rgba(16, 185, 129, 0.16)",
+              color: isAdmin ? "#38bdf8" : "#34d399",
+              border: "1px solid rgba(148, 163, 184, 0.25)",
+            }}>
+              @{currentAccount.username} • {currentAccount.role}
             </span>
           )}
         </div>
-      </form>
 
-      {/* 2 cột (tự xếp dọc khi 1/2 màn hình): Chọn nhiều người bên trái + Cấp quyền hàng loạt bên phải */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-          gap: "18px",
-        }}
-      >
-        {/* Danh sách tài khoản có checkbox chọn nhiều người */}
-        <div
-          style={{
-            padding: "18px 20px",
-            borderRadius: "16px",
-            background: "rgba(15, 23, 42, 0.78)",
-            border: "1px solid rgba(148, 163, 184, 0.18)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "12px",
-          }}
-        >
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-            <h3 style={{ margin: 0, fontSize: "1.05rem", color: "#f8fafc" }}>
-              Danh sách tài khoản ({filteredUsers.length}) • Đã chọn {selectedIds.length}
-            </h3>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
-              <button
-                type="button"
-                onClick={() => selectAllFiltered(filteredUsers)}
-                style={{
-                  minHeight: "34px",
-                  padding: "5px 11px",
-                  fontSize: "0.82rem",
-                  background: "rgba(59, 130, 246, 0.16)",
-                  color: "#93c5fd",
-                  border: "1px solid rgba(59, 130, 246, 0.35)",
-                }}
-              >
-                Chọn / Bỏ chọn tất cả
-              </button>
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm tên, vai trò..."
-                style={{ width: "165px", minHeight: "36px", padding: "6px 10px" }}
-              />
-            </div>
+        <form onSubmit={handleSaveMyProfile} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#94a3b8", marginBottom: "5px" }}>Tên đăng nhập (Admin cấp)</label>
+            <input style={disabledInputStyle} value={currentAccount?.username || ""} disabled />
           </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#94a3b8", marginBottom: "5px" }}>Vai trò hệ thống (Admin cấp)</label>
+            <input style={disabledInputStyle} value={currentAccount?.role || ""} disabled />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#94a3b8", marginBottom: "5px" }}>Phòng ban (Admin cấp)</label>
+            <input style={disabledInputStyle} value={currentAccount?.department || ""} disabled />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Họ và tên *</label>
+            <input style={inputStyle} value={profileFullName} onChange={(e) => setProfileFullName(e.target.value)} placeholder="Nhập họ và tên đầy đủ" />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Mã nhân viên</label>
+            <input style={inputStyle} value={profileEmployeeCode} onChange={(e) => setProfileEmployeeCode(e.target.value)} placeholder="VD: NV-2026-08" />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Chức vụ</label>
+            <input style={inputStyle} value={profilePosition} onChange={(e) => setProfilePosition(e.target.value)} placeholder="VD: Chuyên viên IT / Kế toán" />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Email liên hệ</label>
+            <input type="email" style={inputStyle} value={profileEmail} onChange={(e) => setProfileEmail(e.target.value)} placeholder="ten@congty.vn" />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Số điện thoại</label>
+            <input style={inputStyle} value={profilePhone} onChange={(e) => setProfilePhone(e.target.value)} placeholder="09xx xxx xxx" />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Ngày sinh</label>
+            <input type="date" style={inputStyle} value={profileDob} onChange={(e) => setProfileDob(e.target.value)} />
+          </div>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Địa chỉ liên hệ</label>
+            <input style={inputStyle} value={profileAddress} onChange={(e) => setProfileAddress(e.target.value)} placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố" />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Đổi mật khẩu mới (để trống nếu giữ nguyên)</label>
+            <input type="password" style={inputStyle} value={profileNewPassword} onChange={(e) => setProfileNewPassword(e.target.value)} placeholder="Nhập mật khẩu mới..." />
+          </div>
+          <div style={{ display: "flex", alignItems: "flex-end" }}>
+            <button
+              type="submit"
+              style={{
+                width: "100%",
+                padding: "10px 16px",
+                borderRadius: "10px",
+                border: "none",
+                background: "linear-gradient(135deg, #0ea5e9, #2563eb)",
+                color: "#fff",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Lưu thông tin cá nhân
+            </button>
+          </div>
+        </form>
+        {profileNotice && (
+          <div style={{ marginTop: "10px", fontSize: "0.86rem", color: "#34d399" }}>{profileNotice}</div>
+        )}
+      </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            {filteredUsers.map((u) => {
-              const isChecked = selectedIds.includes(u.id);
-              return (
-                <div
-                  key={u.id}
-                  onClick={() => toggleSelectUser(u.id)}
+      {!isAdmin ? (
+        <div style={{ ...cardStyle, borderColor: "rgba(245, 158, 11, 0.35)" }}>
+          <h4 style={{ margin: 0, color: "#fbbf24", fontSize: "0.98rem" }}>
+            Khu vực quản trị phân quyền (Chỉ dành cho Admin)
+          </h4>
+          <p style={{ margin: "6px 0 0", fontSize: "0.85rem", color: "#cbd5e1" }}>
+            Bạn đang đăng nhập với quyền <strong>{currentAccount?.role || "Nhân viên"}</strong>. Chỉ Quản trị viên (Admin) mới được phép tạo tài khoản nhân viên, thay đổi vai trò hoặc chỉnh sửa quyền hạn hệ thống.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div style={cardStyle}>
+            <h3 style={{ margin: "0 0 4px", fontSize: "1.08rem" }}>Tạo tài khoản cho nhân viên (Chỉ Admin)</h3>
+            <p style={{ margin: "0 0 14px", fontSize: "0.84rem", color: "#94a3b8" }}>
+              Cấp tài khoản đăng nhập và ấn định vai trò cho nhân viên mới. Sau khi đăng nhập, nhân viên sẽ tự bổ sung thông tin cá nhân.
+            </p>
+            <form onSubmit={handleCreateUser} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "12px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Họ và tên nhân viên *</label>
+                <input style={inputStyle} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="VD: Lê Minh Khoa" />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Tên đăng nhập *</label>
+                <input style={inputStyle} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="VD: khoale02" />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Mật khẩu ban đầu *</label>
+                <input style={inputStyle} value={initialPassword} onChange={(e) => setInitialPassword(e.target.value)} placeholder="VD: 123" />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Phòng ban</label>
+                <input style={inputStyle} value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="Phòng Kỹ thuật A2" />
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: "0.8rem", color: "#cbd5e1", marginBottom: "5px" }}>Vai trò được cấp</label>
+                <select style={inputStyle} value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
+                  <option value="Nhân viên">Nhân viên</option>
+                  <option value="Kiểm kê viên">Kiểm kê viên</option>
+                  <option value="Admin">Admin (Quản trị viên)</option>
+                </select>
+              </div>
+              <div style={{ display: "flex", alignItems: "flex-end" }}>
+                <button
+                  type="submit"
                   style={{
-                    padding: "13px 15px",
-                    borderRadius: "12px",
-                    background: isChecked ? "rgba(59, 130, 246, 0.14)" : "rgba(30, 41, 59, 0.65)",
-                    border: `1px solid ${isChecked ? "rgba(96, 165, 250, 0.5)" : "rgba(148, 163, 184, 0.15)"}`,
-                    display: "flex",
-                    flexWrap: "wrap",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: "10px",
+                    width: "100%",
+                    padding: "10px 16px",
+                    borderRadius: "10px",
+                    border: "none",
+                    background: "#2563eb",
+                    color: "#fff",
+                    fontWeight: 600,
                     cursor: "pointer",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleSelectUser(u.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      style={{ width: "17px", height: "17px", cursor: "pointer", accentColor: "#3b82f6" }}
-                    />
-                    <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-                      <div style={{ fontSize: "0.95rem", color: "#f8fafc" }}>
-                        <strong>{u.username}</strong> • {u.fullName}{" "}
-                        <span style={{ color: u.role === "Admin" ? "#60a5fa" : "#34d399", fontWeight: 700 }}>
-                          [{u.role}]
-                        </span>
-                      </div>
-                      <div style={{ fontSize: "0.84rem", color: "#94a3b8" }}>
-                        {u.department} •{" "}
-                        <span style={{ color: u.active ? "#34d399" : "#f87171", fontWeight: 600 }}>
-                          {u.active ? "Đang hoạt động" : "Đã khóa"}
-                        </span>
+                  + Cấp tài khoản nhân viên
+                </button>
+              </div>
+            </form>
+            {notice && (
+              <div style={{ marginTop: "10px", fontSize: "0.86rem", color: "#38bdf8" }}>{notice}</div>
+            )}
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "18px" }}>
+            <div style={cardStyle}>
+              <h4 style={{ margin: "0 0 12px", fontSize: "1rem" }}>Danh sách tài khoản & thông tin nhân viên ({users.length})</h4>
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {users.map((u) => {
+                  const checked = selectedIds.includes(u.id);
+                  return (
+                    <div
+                      key={u.id}
+                      style={{
+                        padding: "12px",
+                        borderRadius: "12px",
+                        background: checked ? "rgba(37, 99, 235, 0.16)" : "rgba(9, 15, 29, 0.7)",
+                        border: checked ? "1px solid rgba(59, 130, 246, 0.55)" : "1px solid rgba(71, 85, 105, 0.4)",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedIds((prev) =>
+                                prev.includes(u.id) ? prev.filter((x) => x !== u.id) : [...prev, u.id]
+                              )
+                            }
+                          />
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: "0.94rem" }}>
+                              {u.fullName} <span style={{ color: "#94a3b8", fontWeight: 400 }}>(@{u.username})</span>
+                            </div>
+                            <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>
+                              {u.department} {u.employeeCode ? `• Mã NV: ${u.employeeCode}` : ""} {u.phone ? `• SĐT: ${u.phone}` : ""} {u.email ? `• ${u.email}` : ""}
+                            </div>
+                            {(u.position || u.dateOfBirth || u.address) && (
+                              <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: "2px" }}>
+                                {[u.position, u.dateOfBirth ? `NS: ${u.dateOfBirth}` : "", u.address].filter(Boolean).join(" • ")}
+                              </div>
+                            )}
+                          </div>
+                        </label>
+
+                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            onClick={() => handleCycleRole(u.id)}
+                            title="Bấm để đổi vai trò"
+                            style={{
+                              padding: "4px 10px",
+                              borderRadius: "999px",
+                              fontSize: "0.78rem",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              background: u.role === "Admin" ? "rgba(56, 189, 248, 0.2)" : "rgba(16, 185, 129, 0.16)",
+                              color: u.role === "Admin" ? "#38bdf8" : "#34d399",
+                              border: "1px solid rgba(148, 163, 184, 0.3)",
+                            }}
+                          >
+                            Vai trò: {u.role} ↻
+                          </button>
+                          {u.username !== "admin" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleLock(u.id)}
+                                style={{
+                                  padding: "4px 10px",
+                                  borderRadius: "999px",
+                                  fontSize: "0.78rem",
+                                  cursor: "pointer",
+                                  background: u.active ? "rgba(245, 158, 11, 0.16)" : "rgba(239, 68, 68, 0.2)",
+                                  color: u.active ? "#fbbf24" : "#f87171",
+                                  border: "1px solid rgba(148, 163, 184, 0.25)",
+                                }}
+                              >
+                                {u.active ? "Đang mở" : "Đã khóa"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUser(u.id)}
+                                style={{
+                                  padding: "4px 9px",
+                                  borderRadius: "999px",
+                                  fontSize: "0.78rem",
+                                  cursor: "pointer",
+                                  background: "rgba(239, 68, 68, 0.16)",
+                                  color: "#fca5a5",
+                                  border: "1px solid rgba(239, 68, 68, 0.35)",
+                                }}
+                              >
+                                Xóa
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            </div>
 
-                  <div
-                    style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleCycleRole(u.id)}
+            <div style={cardStyle}>
+              <h4 style={{ margin: "0 0 6px", fontSize: "1rem" }}>Điều chỉnh quyền chi tiết ({selectedUsers.length} tài khoản đang chọn)</h4>
+              <p style={{ margin: "0 0 12px", fontSize: "0.82rem", color: "#94a3b8" }}>
+                Tích chọn tài khoản ở cột bên trái để cấp hoặc gỡ từng quyền chức năng.
+              </p>
+              <div style={{ display: "flex", flexDirection: "column", gap: "9px" }}>
+                {PERM_ITEMS.map((p) => {
+                  const allowedCount = selectedUsers.filter((u) => u.permissions[p.key]).length;
+                  const allAllowed = selectedUsers.length > 0 && allowedCount === selectedUsers.length;
+                  return (
+                    <div
+                      key={p.key}
                       style={{
-                        minHeight: "32px",
-                        padding: "5px 11px",
-                        fontSize: "0.83rem",
-                        background: "rgba(59, 130, 246, 0.18)",
-                        color: "#93c5fd",
-                        border: "1px solid rgba(59, 130, 246, 0.35)",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "10px",
+                        padding: "10px 12px",
+                        borderRadius: "12px",
+                        background: "rgba(9, 15, 29, 0.72)",
+                        border: "1px solid rgba(71, 85, 105, 0.45)",
                       }}
                     >
-                      Đổi quyền
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleLock(u.id)}
-                      style={{
-                        minHeight: "32px",
-                        padding: "5px 11px",
-                        fontSize: "0.83rem",
-                        background: u.active ? "rgba(239, 68, 68, 0.18)" : "rgba(16, 185, 129, 0.18)",
-                        color: u.active ? "#fca5a5" : "#6ee7b7",
-                        border: `1px solid ${u.active ? "rgba(239, 68, 68, 0.35)" : "rgba(16, 185, 129, 0.35)"}`,
-                      }}
-                    >
-                      {u.active ? "Khóa" : "Mở khóa"}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Cấp quyền hàng loạt cho tất cả người đang được chọn */}
-        <div
-          style={{
-            padding: "18px 20px",
-            borderRadius: "16px",
-            background: "rgba(15, 23, 42, 0.78)",
-            border: "1px solid rgba(148, 163, 184, 0.18)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "12px",
-          }}
-        >
-          <div>
-            <h3 style={{ margin: 0, fontSize: "1.05rem", color: "#f8fafc" }}>
-              Cấp quyền hàng loạt ({selectedUsers.length} người đang chọn)
-            </h3>
-            <p style={{ margin: "4px 0 0", color: "#94a3b8", fontSize: "0.86rem" }}>
-              {selectedUsers.length > 0
-                ? `Áp dụng cho: ${selectedUsers.map((u) => `@${u.username}`).join(", ")}`
-                : "Tích chọn 1 hoặc nhiều người bên trái để cấp quyền cùng lúc"}
-            </p>
-          </div>
-
-          {/* Nút gán nhanh bộ quyền vai trò cho toàn bộ người đang chọn */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-            <button
-              type="button"
-              onClick={() => applyRolePresetToSelected("Nhân viên")}
-              style={{
-                minHeight: "33px",
-                padding: "5px 11px",
-                fontSize: "0.82rem",
-                background: "rgba(16, 185, 129, 0.16)",
-                color: "#6ee7b7",
-                border: "1px solid rgba(16, 185, 129, 0.35)",
-              }}
-            >
-              Gán bộ quyền Nhân viên
-            </button>
-            <button
-              type="button"
-              onClick={() => applyRolePresetToSelected("Kiểm kê viên")}
-              style={{
-                minHeight: "33px",
-                padding: "5px 11px",
-                fontSize: "0.82rem",
-                background: "rgba(56, 189, 248, 0.16)",
-                color: "#7dd3fc",
-                border: "1px solid rgba(56, 189, 248, 0.35)",
-              }}
-            >
-              Gán bộ quyền Kiểm kê viên
-            </button>
-            <button
-              type="button"
-              onClick={() => applyRolePresetToSelected("Admin")}
-              style={{
-                minHeight: "33px",
-                padding: "5px 11px",
-                fontSize: "0.82rem",
-                background: "rgba(245, 158, 11, 0.16)",
-                color: "#fcd34d",
-                border: "1px solid rgba(245, 158, 11, 0.35)",
-              }}
-            >
-              Gán bộ quyền Admin
-            </button>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "9px" }}>
-            {PERM_ITEMS.map((p) => {
-              const allowedCount = selectedUsers.filter((u) => u.permissions[p.key]).length;
-              const allAllowed = selectedUsers.length > 0 && allowedCount === selectedUsers.length;
-              return (
-                <div
-                  key={p.key}
-                  style={{
-                    padding: "10px 13px",
-                    borderRadius: "10px",
-                    background: "rgba(30, 41, 59, 0.62)",
-                    border: "1px solid rgba(148, 163, 184, 0.14)",
-                    display: "flex",
-                    flexWrap: "wrap",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: "10px",
-                  }}
-                >
-                  <div style={{ flex: "1 1 200px" }}>
-                    <div style={{ color: "#f8fafc", fontWeight: 600, fontSize: "0.92rem" }}>
-                      {p.label}{" "}
-                      <span style={{ color: "#94a3b8", fontWeight: 400, fontSize: "0.82rem" }}>
-                        ({allowedCount}/{selectedUsers.length} có quyền)
-                      </span>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>
+                          {p.label}{" "}
+                          <span style={{ color: "#94a3b8", fontWeight: 400, fontSize: "0.8rem" }}>
+                            ({allowedCount}/{selectedUsers.length})
+                          </span>
+                        </div>
+                        <div style={{ color: "#94a3b8", fontSize: "0.78rem" }}>{p.desc}</div>
+                      </div>
+                      <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => setPermForSelected(p.key, true)}
+                          style={{
+                            minHeight: "30px",
+                            padding: "4px 10px",
+                            fontSize: "0.78rem",
+                            borderRadius: "999px",
+                            cursor: "pointer",
+                            background: allAllowed ? "rgba(16, 185, 129, 0.28)" : "rgba(16, 185, 129, 0.14)",
+                            color: "#34d399",
+                            border: "1px solid rgba(16, 185, 129, 0.4)",
+                          }}
+                        >
+                          Cấp quyền
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPermForSelected(p.key, false)}
+                          style={{
+                            minHeight: "30px",
+                            padding: "4px 10px",
+                            fontSize: "0.78rem",
+                            borderRadius: "999px",
+                            cursor: "pointer",
+                            background: "rgba(148, 163, 184, 0.14)",
+                            color: "#cbd5e1",
+                            border: "1px solid rgba(148, 163, 184, 0.28)",
+                          }}
+                        >
+                          Gỡ quyền
+                        </button>
+                      </div>
                     </div>
-                    <div style={{ color: "#94a3b8", fontSize: "0.82rem" }}>{p.desc}</div>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => setPermForSelected(p.key, true)}
-                      style={{
-                        minHeight: "32px",
-                        padding: "5px 11px",
-                        fontSize: "0.8rem",
-                        borderRadius: "999px",
-                        background: allAllowed ? "rgba(16, 185, 129, 0.28)" : "rgba(16, 185, 129, 0.14)",
-                        color: "#34d399",
-                        border: "1px solid rgba(16, 185, 129, 0.4)",
-                      }}
-                    >
-                      Cấp quyền
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPermForSelected(p.key, false)}
-                      style={{
-                        minHeight: "32px",
-                        padding: "5px 11px",
-                        fontSize: "0.8rem",
-                        borderRadius: "999px",
-                        background: "rgba(148, 163, 184, 0.14)",
-                        color: "#cbd5e1",
-                        border: "1px solid rgba(148, 163, 184, 0.28)",
-                      }}
-                    >
-                      Gỡ quyền
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 };

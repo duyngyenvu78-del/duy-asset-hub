@@ -932,7 +932,7 @@ export function App() {
     { key: "scan", label: "Quét mã & Kiểm kê" },
     { key: "report", label: "Báo cáo" },
     { key: "logs", label: "Nhật ký" },
-    { key: "roles", label: "Cấp quyền" },
+    { key: "roles", label: "Hồ sơ & Phân quyền" },
   ];
 
   return (
@@ -3249,7 +3249,7 @@ export function App() {
                       department: newAccDept.trim() || "Văn phòng chính",
                     };
                     setAccounts((prev) => [...prev, created]);
-                    addLog("Cấp quyền", `Thêm tài khoản ${cleanName} (${cleanUser}) với vai trò ${newAccRole.toUpperCase()}`);
+                    addLog("Hồ sơ & Phân quyền", `Thêm tài khoản ${cleanName} (${cleanUser}) với vai trò ${newAccRole.toUpperCase()}`);
                     setNewAccName("");
                     setNewAccUser("");
                   }}
@@ -3347,7 +3347,7 @@ export function App() {
                                   setAccounts((prev) =>
                                     prev.map((x) => (x.username === acc.username ? { ...x, role: nextRole } : x))
                                   );
-                                  addLog("Cấp quyền", `Đổi vai trò ${acc.fullName} (${acc.username}) thành ${nextRole.toUpperCase()}`);
+                                  addLog("Hồ sơ & Phân quyền", `Đổi vai trò ${acc.fullName} (${acc.username}) thành ${nextRole.toUpperCase()}`);
                                 }}
                                 style={ghostBtn}
                               >
@@ -3382,7 +3382,7 @@ export function App() {
                       { mod: "Bảo trì", admin: "Chuyển / Hoàn tất bảo trì", staff: "Theo dõi trạng thái" },
                       { mod: "Quét mã & Kiểm kê", admin: "Quét mã, kiểm kê & đối chiếu", staff: "Quét mã & kiểm kê" },
                       { mod: "Báo cáo & Nhật ký", admin: "Xem biểu đồ, xuất CSV & log", staff: "Xem báo cáo & nhật ký" },
-                      { mod: "Cấp quyền", admin: "Tạo tài khoản & đổi vai trò", staff: "Xem danh sách quyền" },
+                      { mod: "Hồ sơ & Phân quyền", admin: "Tạo tài khoản & đổi vai trò", staff: "Xem danh sách quyền" },
                     ].map((row) => (
                       <div
                         key={row.mod}

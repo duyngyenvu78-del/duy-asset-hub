@@ -941,7 +941,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     type="button"
                     onClick={() => {
                       clearAlerts();
-                      setMode("register");
+                      setMode("login");
                     }}
                     style={darkSecondaryBtn}
                   >
@@ -983,7 +983,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               </>
             )}
 
-            {mode === "register" && (
+            {false && (
               <>
                 <div style={{ fontWeight: 700, fontSize: "1.14rem", color: "#f8fafc" }}>Tạo tài khoản</div>
                 <div style={{ fontSize: "0.82rem", color: "#94a3b8", marginTop: "3px", marginBottom: "14px" }}>
