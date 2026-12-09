@@ -13,6 +13,16 @@ export interface SavedAccount {
 
 export type AssetStatus = "Đang sử dụng" | "Trong kho" | "Bảo trì";
 
+const DEPT_POSITIONS_MAP: Record<string, string[]> = {
+  "Phòng Kỹ thuật A2": ["Kỹ thuật viên thiết bị", "Chuyên viên phần cứng", "Nhân viên vận hành kỹ thuật"],
+  "Văn phòng chính": ["Nhân viên văn phòng", "Chuyên viên hành chính tổng hợp", "Trợ lý văn phòng"],
+  "Phòng Hành chính - Nhân sự": ["Chuyên viên nhân sự", "Nhân viên hành chính", "Chuyên viên đào tạo & chế độ"],
+  "Phòng Kế toán - Tài chính": ["Kế toán viên tài sản", "Kế toán tổng hợp", "Chuyên viên kiểm soát chi phí"],
+  "Phòng Kinh doanh": ["Chuyên viên kinh doanh", "Nhân viên chăm sóc khách hàng", "Chuyên viên phát triển thị trường"],
+  "Kho B1": ["Thủ kho thiết bị", "Nhân viên điều phối kho", "Nhân viên kiểm kê kho"],
+};
+
+
 export interface AssetRow {
   id: string;
   code: string;
@@ -3271,7 +3281,7 @@ export function App() {
                     <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: "5px" }}>Vai trò</div>
                     <select style={inputModern} value={newAccRole} onChange={(e) => setNewAccRole(e.target.value === "admin" ? "admin" : "staff")}>
                       <option value="staff">STAFF (Nhân viên)</option>
-                      <option value="admin">ADMIN (Quản trị)</option>
+                      
                     </select>
                   </div>
                   <button type="submit" style={primaryBtn}>
