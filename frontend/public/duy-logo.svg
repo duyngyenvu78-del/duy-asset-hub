@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="duyGrad" x1="10" y1="10" x2="86" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1877F2" />
+      <stop offset="100%" stop-color="#0A4FCE" />
+    </linearGradient>
+  </defs>
+  <rect width="96" height="96" rx="24" fill="url(#duyGrad)" />
+  <path d="M27 26H46C60.3594 26 71 35.1797 71 48C71 60.8203 60.3594 70 46 70H27V26Z" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round" />
+  <circle cx="46" cy="48" r="8" fill="#93C5FD" />
+</svg>

@@ -1,0 +1,1183 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+
+type Role = "admin" | "staff";
+type TabKey = "assets" | "handover" | "maintenance" | "qr" | "reports" | "audit" | "roles";
+type AssetStatus = "Đang sử dụng" | "Trong kho" | "Bảo trì" | "Đã thanh lý";
+
+interface AssetItem {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  location: string;
+  holder: string;
+  status: AssetStatus;
+  quantity: number;
+  price: number;
+  years: number;
+  yearBought: number;
+  checked: boolean;
+}
+
+interface MaintItem {
+  id: number;
+  assetCode: string;
+  assetName: string;
+  dueDate: string;
+  note: string;
+  done: boolean;
+}
+
+interface LogItem {
+  id: number;
+  time: string;
+  actor: string;
+  module: string;
+  detail: string;
+}
+
+interface AccountItem {
+  id: number;
+  username: string;
+  fullName: string;
+  role: Role;
+  active: boolean;
+}
+
+const INITIAL_ASSETS: AssetItem[] = [
+  { id: 1, code: "TS-2026-001", name: "MacBook Pro 14 M3 Pro", category: "Laptop", location: "Phòng Kỹ thuật A2", holder: "Nguyễn Vũ Duy", status: "Đang sử dụng", quantity: 1, price: 48000000, years: 4, yearBought: 2025, checked: true },
+  { id: 2, code: "TS-2026-002", name: "Dell UltraSharp 27 4K", category: "Màn hình", location: "Phòng Kỹ thuật A2", holder: "Nguyễn Vũ Duy", status: "Đang sử dụng", quantity: 2, price: 14500000, years: 5, yearBought: 2025, checked: false },
+  { id: 3, code: "TS-2026-003", name: "Máy quét mã vạch Zebra DS22", category: "Thiết bị kho", location: "Kho B1", holder: "Chưa bàn giao", status: "Trong kho", quantity: 2, price: 4200000, years: 3, yearBought: 2026, checked: false },
+  { id: 4, code: "TS-2026-004", name: "Máy in tem Xprinter XP-350B", category: "Thiết bị kho", location: "Văn phòng chính", holder: "Lê Minh Khoa", status: "Bảo trì", quantity: 1, price: 3600000, years: 3, yearBought: 2024, checked: false },
+];
+
+const INITIAL_MAINT: MaintItem[] = [
+  { id: 1, assetCode: "TS-2026-004", assetName: "Máy in tem Xprinter XP-350B", dueDate: "05/12/2026", note: "Vệ sinh đầu in & cân chỉnh tem", done: false },
+  { id: 2, assetCode: "TS-2026-001", assetName: "MacBook Pro 14 M3 Pro", dueDate: "18/12/2026", note: "Vệ sinh tản nhiệt & kiểm tra pin", done: false },
+];
+
+const INITIAL_ACCOUNTS: AccountItem[] = [
+  { id: 1, username: "admin", fullName: "Quản trị viên", role: "admin", active: true },
+  { id: 2, username: "nhanvien01", fullName: "Nhân viên tài sản", role: "staff", active: true },
+];
+
+const formatVND = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + " ₫";
+
+const calcUnitRemaining = (price: number, years: number, yearBought: number, currentYear = 2026) => {
+  const used = Math.max(0, Math.min(Math.max(1, years), currentYear - yearBought));
+  return Math.max(0, Math.round(price - (price / Math.max(1, years)) * used));
+};
+
+const calcTotalValue = (a: AssetItem) => Math.max(0, a.quantity) * Math.max(0, a.price);
+const calcTotalRemaining = (a: AssetItem, year = 2026) =>
+  Math.max(0, a.quantity) * calcUnitRemaining(a.price, a.years, a.yearBought, year);
+const calcTotalDepreciated = (a: AssetItem, year = 2026) =>
+  Math.max(0, calcTotalValue(a) - calcTotalRemaining(a, year));
+
+const nowTime = () =>
+  new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+export default function App() {
+  const [loggedIn, setLoggedIn] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem("duy_hub_auth") || localStorage.getItem("access"));
+    } catch {
+      return false;
+    }
+  });
+
+  const [username, setUsername] = useState<string>(() => {
+    try {
+      return localStorage.getItem("duy_hub_user") || "admin";
+    } catch {
+      return "admin";
+    }
+  });
+
+  const [role, setRole] = useState<Role>(() => {
+    try {
+      return localStorage.getItem("duy_hub_role") === "staff" ? "staff" : "admin";
+    } catch {
+      return "admin";
+    }
+  });
+
+  const [password, setPassword] = useState("Admin@123456");
+  const [authError, setAuthError] = useState("");
+  const [loadingAuth, setLoadingAuth] = useState(false);
+
+  const [tab, setTab] = useState<TabKey>("assets");
+  const [assets, setAssets] = useState<AssetItem[]>(INITIAL_ASSETS);
+  const [maintList, setMaintList] = useState<MaintItem[]>(INITIAL_MAINT);
+  const [accounts, setAccounts] = useState<AccountItem[]>(INITIAL_ACCOUNTS);
+  const [logs, setLogs] = useState<LogItem[]>([
+    { id: 1, time: "10:00:00", actor: "admin", module: "Hệ thống", detail: "Khởi tạo dữ liệu sản phẩm & phân quyền" },
+  ]);
+
+  const pushLog = (module: string, detail: string, actorOverride?: string) => {
+    setLogs((prev) => [
+      { id: Date.now() + Math.random(), time: nowTime(), actor: actorOverride || username || "user", module, detail },
+      ...prev,
+    ]);
+  };
+
+  // Form thêm sản phẩm chuyên nghiệp
+  const [codeInput, setCodeInput] = useState("");
+  const [nameInput, setNameInput] = useState("");
+  const [catInput, setCatInput] = useState("Laptop");
+  const [statusInput, setStatusInput] = useState<AssetStatus>("Đang sử dụng");
+  const [locInput, setLocInput] = useState("Kho B1");
+  const [holderInput, setHolderInput] = useState("Nguyễn Vũ Duy");
+  const [qtyInput, setQtyInput] = useState("1");
+  const [priceInput, setPriceInput] = useState("15000000");
+  const [yearsInput, setYearsInput] = useState("4");
+  const [yearBoughtInput, setYearBoughtInput] = useState("2026");
+  const [formNotice, setFormNotice] = useState("");
+
+  // Sửa đầy đủ giá trị sản phẩm
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editStatus, setEditStatus] = useState<AssetStatus>("Đang sử dụng");
+  const [editLoc, setEditLoc] = useState("");
+  const [editHolder, setEditHolder] = useState("");
+  const [editQty, setEditQty] = useState("1");
+  const [editPrice, setEditPrice] = useState("0");
+  const [editYears, setEditYears] = useState("4");
+  const [editYearBought, setEditYearBought] = useState("2026");
+
+  // Cấp phát & Thu hồi
+  const [targetAssetId, setTargetAssetId] = useState<number>(INITIAL_ASSETS[2].id);
+  const [receiver, setReceiver] = useState("Trần Gia Huy");
+  const [room, setRoom] = useState("Phòng Kỹ thuật A2");
+
+  // Bảo trì
+  const [maintAssetId, setMaintAssetId] = useState<number>(INITIAL_ASSETS[0].id);
+  const [maintDate, setMaintDate] = useState("25/12/2026");
+  const [maintNote, setMaintNote] = useState("");
+
+  // Quét mã & Kiểm kê
+  const [scanInput, setScanInput] = useState("");
+  const [scanStatus, setScanStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [camOpen, setCamOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  // Cấp quyền (Admin)
+  const [newAccUser, setNewAccUser] = useState("");
+  const [newAccName, setNewAccName] = useState("");
+  const [newAccRole, setNewAccRole] = useState<Role>("staff");
+
+  const visibleTabs = useMemo(() => {
+    const base: { key: TabKey; label: string }[] = [
+      { key: "assets", label: "Tài sản & Giá trị" },
+      { key: "handover", label: "Cấp phát & Thu hồi" },
+      { key: "maintenance", label: "Bảo trì" },
+      { key: "qr", label: "Quét mã & Kiểm kê" },
+      { key: "reports", label: "Biểu đồ" },
+      { key: "audit", label: "Nhật ký" },
+    ];
+    if (role === "admin") base.push({ key: "roles", label: "Cấp quyền" });
+    return base;
+  }, [role]);
+
+  useEffect(() => {
+    if (role !== "admin" && tab === "roles") setTab("assets");
+  }, [role, tab]);
+
+  const stopCam = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCamOpen(false);
+  };
+
+  const openCam = async () => {
+    setScanStatus(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setScanStatus({ ok: false, text: "Trình duyệt không hỗ trợ camera. Hãy nhập mã sản phẩm vào ô bên dưới." });
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      streamRef.current = stream;
+      setCamOpen(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 60);
+    } catch {
+      setScanStatus({ ok: false, text: "Không mở được camera. Hãy nhập mã sản phẩm để kiểm kê." });
+    }
+  };
+
+  const lookupScan = (raw: string) => {
+    const q = raw.trim().toLowerCase();
+    if (!q) return;
+    const found = assets.find((a) => a.code.toLowerCase() === q || a.name.toLowerCase().includes(q));
+    if (!found) {
+      setScanStatus({ ok: false, text: `Không khớp mã sản phẩm "${raw.trim()}".` });
+      pushLog("Quét mã", `Không khớp mã: ${raw.trim()}`);
+      return;
+    }
+    setAssets((prev) => prev.map((a) => (a.id === found.id ? { ...a, checked: true } : a)));
+    setScanStatus({ ok: true, text: `Đã xác nhận kiểm kê ${found.code} — ${found.name} (${found.location} • ${found.holder})` });
+    pushLog("Quét mã", `Đã kiểm kê ${found.code}`);
+  };
+
+  useEffect(() => {
+    if (!camOpen || !videoRef.current) return;
+    const winAny = window as unknown as Record<string, unknown>;
+    const DetectorCtor = winAny.BarcodeDetector as
+      | (new (opts: { formats: string[] }) => { detect: (v: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> })
+      | undefined;
+    if (!DetectorCtor) return;
+    const detector = new DetectorCtor({ formats: ["qr_code", "code_128", "ean_13"] });
+    let stop = false;
+    const timer = window.setInterval(async () => {
+      if (stop || !videoRef.current || videoRef.current.readyState < 2) return;
+      try {
+        const res = await detector.detect(videoRef.current);
+        if (res && res[0]?.rawValue) {
+          const val = res[0].rawValue.trim();
+          setScanInput(val);
+          lookupScan(val);
+        }
+      } catch {}
+    }, 650);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [camOpen, assets]);
+
+  useEffect(() => {
+    if (tab !== "qr") stopCam();
+    return () => stopCam();
+  }, [tab]);
+
+  const finishLogin = (cleanUser: string, resolvedRole: Role) => {
+    try {
+      localStorage.setItem("duy_hub_auth", "1");
+      localStorage.setItem("duy_hub_user", cleanUser);
+      localStorage.setItem("duy_hub_role", resolvedRole);
+    } catch {}
+    setUsername(cleanUser);
+    setRole(resolvedRole);
+    setLoggedIn(true);
+    pushLog("Đăng nhập", `Đăng nhập quyền ${resolvedRole === "admin" ? "Admin" : "Nhân viên"}`, cleanUser);
+  };
+
+  const [isRegister, setIsRegister] = useState(false);
+  const [regEmail, setRegEmail] = useState("");
+
+  const performLoginWithCredentials = async (rawUser: string, rawPass: string, forceRole?: Role) => {
+    setLoadingAuth(true);
+    setAuthError("");
+    const cleanUser = rawUser.trim();
+    const acc = accounts.find((x) => x.username.toLowerCase() === cleanUser.toLowerCase());
+    if (acc && !acc.active) {
+      setAuthError("Tài khoản đã bị khóa.");
+      setLoadingAuth(false);
+      return;
+    }
+    const nextRole: Role =
+      forceRole || acc?.role || (cleanUser.toLowerCase() === "admin" ? "admin" : "staff");
+
+    try {
+      const res = await fetch("http://localhost:8000/api/auth/login/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: cleanUser, password: rawPass }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (data?.access) localStorage.setItem("access", data.access);
+        if (data?.refresh) localStorage.setItem("refresh", data.refresh);
+      }
+      finishLogin(cleanUser, nextRole);
+    } catch {
+      finishLogin(cleanUser, nextRole);
+    } finally {
+      setLoadingAuth(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoadingAuth(true);
+    setAuthError("");
+    const cleanUser = username.trim();
+    if (!cleanUser || !password) {
+      setAuthError("Vui lòng nhập tên đăng nhập và mật khẩu.");
+      setLoadingAuth(false);
+      return;
+    }
+    try {
+      const res = await fetch("http://localhost:8000/api/register/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: cleanUser,
+          email: regEmail.trim() || undefined,
+          password,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg =
+          data?.username?.[0] ||
+          data?.password?.[0] ||
+          data?.email?.[0] ||
+          data?.detail ||
+          "Đăng ký tài khoản thất bại.";
+        setAuthError(String(msg));
+        setLoadingAuth(false);
+        return;
+      }
+      setAccounts((prev) => [
+        ...prev,
+        {
+          id: Date.now(),
+          username: cleanUser,
+          fullName: regEmail.trim() ? `${cleanUser} (${regEmail.trim()})` : cleanUser,
+          role: "staff",
+          active: true,
+        },
+      ]);
+      pushLog("Tài khoản", `Đăng ký tài khoản mới ${cleanUser}`, cleanUser);
+      await performLoginWithCredentials(cleanUser, password, "staff");
+    } catch {
+      setAuthError("Không thể kết nối tới máy chủ đăng ký.");
+      setLoadingAuth(false);
+    }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoadingAuth(true);
+    setAuthError("");
+    const cleanUser = (username || "admin").trim();
+    const acc = accounts.find((x) => x.username.toLowerCase() === cleanUser.toLowerCase());
+    if (acc && !acc.active) {
+      setAuthError("Tài khoản đã bị khóa.");
+      setLoadingAuth(false);
+      return;
+    }
+    const nextRole: Role = acc?.role || (cleanUser.toLowerCase() === "admin" ? "admin" : "staff");
+
+    try {
+      const res = await fetch("http://localhost:8000/api/auth/login/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: cleanUser, password }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.access) localStorage.setItem("access", data.access);
+        if (data?.refresh) localStorage.setItem("refresh", data.refresh);
+      }
+      finishLogin(cleanUser, nextRole);
+    } catch {
+      finishLogin(cleanUser, nextRole);
+    } finally {
+      setLoadingAuth(false);
+    }
+  };
+
+  const handleLogout = () => {
+    stopCam();
+    try {
+      localStorage.removeItem("duy_hub_auth");
+      localStorage.removeItem("access");
+      localStorage.removeItem("refresh");
+    } catch {}
+    setLoggedIn(false);
+  };
+
+  const previewQty = Math.max(1, Number(qtyInput) || 1);
+  const previewPrice = Math.max(0, Number(priceInput) || 0);
+  const previewYears = Math.max(1, Number(yearsInput) || 4);
+  const previewYearBought = Math.max(1990, Number(yearBoughtInput) || 2026);
+  const previewTotalValue = previewQty * previewPrice;
+  const previewRemaining = previewQty * calcUnitRemaining(previewPrice, previewYears, previewYearBought, 2026);
+
+  const handleCreateAsset = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameInput.trim()) {
+      setFormNotice("Vui lòng nhập tên sản phẩm / tài sản trước khi thêm.");
+      return;
+    }
+    const item: AssetItem = {
+      id: Date.now(),
+      code: codeInput.trim() || `TS-2026-0${assets.length + 10}`,
+      name: nameInput.trim(),
+      category: catInput.trim() || "Thiết bị",
+      location: locInput.trim() || "Kho B1",
+      holder: holderInput.trim() || "Chưa bàn giao",
+      status: statusInput,
+      quantity: previewQty,
+      price: previewPrice,
+      years: previewYears,
+      yearBought: previewYearBought,
+      checked: false,
+    };
+    setAssets((prev) => [item, ...prev]);
+    setCodeInput("");
+    setNameInput("");
+    setFormNotice(`Đã thêm ${item.code} — ${item.name} (SL: ${item.quantity}, Tổng giá trị: ${formatVND(calcTotalValue(item))}).`);
+    pushLog("Sản phẩm", `Thêm ${item.code} (${item.name}) • SL ${item.quantity} • Giá ${formatVND(item.price)}`);
+  };
+
+  const beginEdit = (a: AssetItem) => {
+    setEditingId(a.id);
+    setEditName(a.name);
+    setEditStatus(a.status);
+    setEditLoc(a.location);
+    setEditHolder(a.holder);
+    setEditQty(String(a.quantity));
+    setEditPrice(String(a.price));
+    setEditYears(String(a.years));
+    setEditYearBought(String(a.yearBought));
+  };
+
+  const saveEdit = (id: number) => {
+    setAssets((prev) =>
+      prev.map((a) => {
+        if (a.id !== id) return a;
+        const nextQty = Math.max(1, Number(editQty) || 1);
+        const nextPrice = Math.max(0, Number(editPrice) || 0);
+        const nextYears = Math.max(1, Number(editYears) || 4);
+        const nextYearBought = Math.max(1990, Number(editYearBought) || 2026);
+        const nextName = editName.trim() || a.name;
+        const nextLoc = editLoc.trim() || a.location;
+        const nextHolder = editHolder.trim() || a.holder;
+        pushLog("Sản phẩm", `Cập nhật ${a.code} (${nextName}): ${editStatus}, SL ${nextQty}, Giá ${formatVND(nextPrice)}, KH ${nextYears}n`);
+        return {
+          ...a,
+          name: nextName,
+          status: editStatus,
+          location: nextLoc,
+          holder: nextHolder,
+          quantity: nextQty,
+          price: nextPrice,
+          years: nextYears,
+          yearBought: nextYearBought,
+        };
+      })
+    );
+    setEditingId(null);
+  };
+
+  const deleteAsset = (a: AssetItem) => {
+    setAssets((prev) => prev.filter((x) => x.id !== a.id));
+    if (editingId === a.id) setEditingId(null);
+    pushLog("Sản phẩm", `Xóa sản phẩm ${a.code} — ${a.name}`);
+  };
+
+  const runHandover = (actionType: "GIVE" | "RECALL") => {
+    setAssets((prev) =>
+      prev.map((a) => {
+        if (a.id !== targetAssetId) return a;
+        if (actionType === "GIVE") {
+          pushLog("Cấp phát", `Giao ${a.code} cho ${receiver} (${room})`);
+          return { ...a, status: "Đang sử dụng", holder: receiver.trim() || "Nhân viên", location: room.trim() || a.location };
+        }
+        pushLog("Thu hồi", `Thu hồi ${a.code} về Trong kho`);
+        return { ...a, status: "Trong kho", holder: "Chưa bàn giao", location: "Kho lưu trữ" };
+      })
+    );
+  };
+
+  const addMaint = (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = assets.find((a) => a.id === maintAssetId) || assets[0];
+    if (!target) return;
+    const item: MaintItem = {
+      id: Date.now(),
+      assetCode: target.code,
+      assetName: target.name,
+      dueDate: maintDate.trim() || "30/12/2026",
+      note: maintNote.trim() || "Bảo trì định kỳ",
+      done: false,
+    };
+    setMaintList((prev) => [item, ...prev]);
+    setMaintNote("");
+    pushLog("Bảo trì", `Đặt lịch ${target.code} ngày ${item.dueDate}`);
+  };
+
+  const toggleMaintDone = (id: number) => {
+    setMaintList((prev) =>
+      prev.map((m) => {
+        if (m.id !== id) return m;
+        const next = !m.done;
+        pushLog("Bảo trì", `${m.assetCode}: ${next ? "Hoàn tất" : "Chưa xong"}`);
+        return { ...m, done: next };
+      })
+    );
+  };
+
+  const exportCsv = () => {
+    const headers = ["MaSP", "TenSanPham", "DanhMuc", "TrangThai", "SoLuong", "DonGia", "TongGiaTri", "DaKhauHao2026", "ConLai2026", "DaKiem"];
+    const rows = assets.map((a) => [
+      a.code,
+      `"${a.name.replace(/"/g, '""')}"`,
+      `"${a.category.replace(/"/g, '""')}"`,
+      `"${a.status}"`,
+      a.quantity,
+      a.price,
+      calcTotalValue(a),
+      calcTotalDepreciated(a),
+      calcTotalRemaining(a),
+      a.checked ? "Co" : "Chua",
+    ]);
+    const csv = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "bao-cao-san-pham-gia-tri.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+    pushLog("Báo cáo", "Xuất file CSV giá trị sản phẩm & khấu hao");
+  };
+
+  const createAccount = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (role !== "admin" || !newAccUser.trim()) return;
+    const clean = newAccUser.trim();
+    setAccounts((prev) => [
+      ...prev,
+      { id: Date.now(), username: clean, fullName: newAccName.trim() || clean, role: newAccRole, active: true },
+    ]);
+    setNewAccUser("");
+    setNewAccName("");
+    pushLog("Cấp quyền", `Tạo tài khoản ${clean} (${newAccRole})`);
+  };
+
+  const filteredAssets = useMemo(() => {
+    return assets.filter((a) => {
+      const okSt = statusFilter === "ALL" || a.status === statusFilter;
+      const q = search.trim().toLowerCase();
+      const okQ = !q || a.code.toLowerCase().includes(q) || a.name.toLowerCase().includes(q) || a.holder.toLowerCase().includes(q) || a.location.toLowerCase().includes(q);
+      return okSt && okQ;
+    });
+  }, [assets, search, statusFilter]);
+
+  const totalQty = useMemo(() => assets.reduce((s, a) => s + Math.max(0, a.quantity), 0), [assets]);
+  const totalValue = useMemo(() => assets.reduce((s, a) => s + calcTotalValue(a), 0), [assets]);
+  const totalDepreciated = useMemo(() => assets.reduce((s, a) => s + calcTotalDepreciated(a), 0), [assets]);
+  const totalRem = useMemo(() => assets.reduce((s, a) => s + calcTotalRemaining(a), 0), [assets]);
+  const checkedCount = useMemo(() => assets.filter((a) => a.checked).length, [assets]);
+
+  const fieldStyle: React.CSSProperties = {
+    width: "100%",
+    boxSizing: "border-box",
+    background: "#0b0f17",
+    border: "1px solid #334155",
+    color: "#f8fafc",
+    borderRadius: 9,
+    padding: "9px 11px",
+    fontSize: 14,
+  };
+
+  const labelStyle: React.CSSProperties = {
+    display: "block",
+    fontSize: 12.5,
+    fontWeight: 600,
+    color: "#9ca3af",
+    marginBottom: 5,
+  };
+
+  if (!loggedIn) {
+    return (
+      <div style={{ minHeight: "100vh", width: "100%", display: "flex", flexWrap: "wrap", background: "#0b0f17", color: "#f9fafb", fontFamily: "system-ui, -apple-system, sans-serif" }}>
+        <div
+          style={{
+            flex: "1.15 1 400px",
+            minHeight: "100vh",
+            background: "linear-gradient(155deg, #0b0f17 0%, #111827 55%, #172554 100%)",
+            padding: "44px 52px",
+            boxSizing: "border-box",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ width: 32, height: 32, borderRadius: 8, background: "#2563eb", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 15 }}>
+              D
+            </div>
+            <span style={{ fontSize: 17, fontWeight: 700, color: "#f9fafb" }}>Duy Asset Hub</span>
+          </div>
+
+          <div style={{ maxWidth: 500 }}>
+            <h1 style={{ margin: 0, fontSize: 34, fontWeight: 700, lineHeight: 1.25, color: "#ffffff" }}>
+              Quản lý tài sản, sản phẩm & giá trị khấu hao
+            </h1>
+            <p style={{ margin: "14px 0 0", fontSize: 16, lineHeight: 1.65, color: "#9ca3af" }}>
+              Nhân viên quản lý sản phẩm, số lượng, nguyên giá, khấu hao, cấp phát/thu hồi, bảo trì và kiểm kê; Admin quản lý cấp quyền tài khoản.
+            </p>
+          </div>
+
+          <div style={{ fontSize: 13.5, color: "#6b7280" }}>Duy Asset Hub</div>
+        </div>
+
+        <div
+          style={{
+            flex: "1 1 360px",
+            minHeight: "100vh",
+            background: "#0f172a",
+            padding: "44px 36px",
+            boxSizing: "border-box",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <div style={{ width: "100%", maxWidth: 410, background: "#111827", border: "1px solid #1f2937", borderRadius: 16, padding: 32 }}>
+            <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: "#ffffff" }}>{isRegister ? "Tạo tài khoản" : "Đăng nhập"}</h2>
+            <p style={{ margin: "6px 0 20px", fontSize: 14.5, color: "#9ca3af" }}>
+              {isRegister ? "Tạo tài khoản mới để quản lý tài sản riêng" : <>Nhập <strong>admin</strong> hoặc <strong>nhanvien01</strong></>}
+            </p>
+
+            {authError ? (
+              <div style={{ background: "rgba(239,68,68,0.14)", border: "1px solid rgba(239,68,68,0.35)", color: "#fca5a5", borderRadius: 10, padding: "10px 12px", fontSize: 14, marginBottom: 14 }}>
+                {authError}
+              </div>
+            ) : null}
+
+            <form onSubmit={isRegister ? handleRegisterSubmit : handleLogin} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <label style={{ display: "block", fontSize: 14, color: "#d1d5db", marginBottom: 6 }}>Tài khoản</label>
+                <input
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  style={{ width: "100%", boxSizing: "border-box", background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 10, padding: "11px 13px", fontSize: 15.5 }}
+                />
+              </div>
+              <div>
+                                  {isRegister && (
+                    <div style={{ marginTop: 14 }}>
+                      <label style={{ display: "block", fontSize: 14, color: "#d1d5db", marginBottom: 6 }}>Email (tùy chọn)</label>
+                      <input
+                        type="email"
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        placeholder="ban@example.com"
+                        style={{
+                          width: "100%",
+                          boxSizing: "border-box",
+                          padding: "11px 13px",
+                          borderRadius: 10,
+                          border: "1px solid #374151",
+                          background: "#0b0f17",
+                          color: "#f9fafb",
+                          fontSize: 15,
+                        }}
+                      />
+                    </div>
+                  )}
+                  <label style={{ display: "block", fontSize: 14, color: "#d1d5db", marginBottom: 6 }}>Mật khẩu</label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  style={{ width: "100%", boxSizing: "border-box", background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 10, padding: "11px 13px", fontSize: 15.5 }}
+                />
+              </div>
+              
+                <button
+                  type="submit"
+                  disabled={loadingAuth}
+                  style={{
+                    marginTop: 6,
+                    width: "100%",
+                    padding: "12px 14px",
+                    borderRadius: 10,
+                    border: 0,
+                    background: "#2563eb",
+                    color: "#ffffff",
+                    fontWeight: 600,
+                    fontSize: 15.5,
+                    cursor: "pointer",
+                  }}
+                >
+                  {loadingAuth
+                    ? isRegister
+                      ? "Đang tạo tài khoản..."
+                      : "Đang đăng nhập..."
+                    : isRegister
+                    ? "Tạo tài khoản"
+                    : "Đăng nhập"}
+                </button>
+                <button
+                  type="button"
+                  disabled={loadingAuth}
+                  onClick={() => {
+                    setIsRegister((prev) => !prev);
+                    setAuthError("");
+                  }}
+                  style={{
+                    marginTop: 10,
+                    width: "100%",
+                    padding: "10px 14px",
+                    borderRadius: 10,
+                    border: "1px solid #374151",
+                    background: "transparent",
+                    color: "#93c5fd",
+                    fontWeight: 600,
+                    fontSize: 14,
+                    cursor: "pointer",
+                  }}
+                >
+                  {isRegister ? "Đã có tài khoản? Đăng nhập" : "Chưa có tài khoản? Tạo tài khoản"}
+                </button>
+              </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#0b0f17", color: "#f3f4f6", fontFamily: "system-ui, -apple-system, sans-serif" }}>
+      <header style={{ background: "#0f172a", borderBottom: "1px solid #1e293b", padding: "14px 24px" }}>
+        <div style={{ maxWidth: 1240, margin: "0 auto" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 19, fontWeight: 700, color: "#ffffff" }}>Duy Asset Hub</span>
+              <span style={{ fontSize: 12.5, padding: "3px 9px", borderRadius: 999, background: role === "admin" ? "rgba(59,130,246,0.2)" : "rgba(16,185,129,0.2)", color: role === "admin" ? "#93c5fd" : "#6ee7b7", fontWeight: 600 }}>
+                {role === "admin" ? "Admin" : "Nhân viên"} • {username}
+              </span>
+              <span style={{ fontSize: 13.5, color: "#9ca3af" }}>
+                Tổng SL: <strong style={{ color: "#fff" }}>{totalQty}</strong> • Đã kiểm: <strong style={{ color: "#fff" }}>{checkedCount}/{assets.length}</strong> • Tổng giá trị: <strong style={{ color: "#60a5fa" }}>{formatVND(totalValue)}</strong> • Còn lại: <strong style={{ color: "#34d399" }}>{formatVND(totalRem)}</strong>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              style={{ background: "transparent", border: "1px solid #334155", color: "#cbd5e1", borderRadius: 8, padding: "6px 12px", fontSize: 13, cursor: "pointer" }}
+            >
+              Đăng xuất
+            </button>
+          </div>
+
+          <nav style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
+            {visibleTabs.map((t) => {
+              const active = tab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTab(t.key)}
+                  style={{
+                    background: "transparent",
+                    border: 0,
+                    borderBottom: active ? "2px solid #3b82f6" : "2px solid transparent",
+                    color: active ? "#ffffff" : "#9ca3af",
+                    fontWeight: active ? 700 : 500,
+                    fontSize: 14.5,
+                    padding: "8px 2px",
+                    cursor: "pointer",
+                  }}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </header>
+
+      <main style={{ maxWidth: 1240, margin: "0 auto", padding: "22px 24px 48px" }}>
+        {tab === "assets" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {/* Thẻ tổng hợp các giá trị của sản phẩm */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 12, padding: "14px 16px" }}>
+                <div style={{ fontSize: 12.5, color: "#9ca3af" }}>Tổng số lượng sản phẩm</div>
+                <div style={{ fontSize: 21, fontWeight: 700, color: "#fff", marginTop: 4 }}>{totalQty} sp ({assets.length} mã)</div>
+              </div>
+              <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 12, padding: "14px 16px" }}>
+                <div style={{ fontSize: 12.5, color: "#9ca3af" }}>Tổng giá trị mua</div>
+                <div style={{ fontSize: 21, fontWeight: 700, color: "#60a5fa", marginTop: 4 }}>{formatVND(totalValue)}</div>
+              </div>
+              <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 12, padding: "14px 16px" }}>
+                <div style={{ fontSize: 12.5, color: "#9ca3af" }}>Giá trị đã khấu hao (2026)</div>
+                <div style={{ fontSize: 21, fontWeight: 700, color: "#f59e0b", marginTop: 4 }}>{formatVND(totalDepreciated)}</div>
+              </div>
+              <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 12, padding: "14px 16px" }}>
+                <div style={{ fontSize: 12.5, color: "#9ca3af" }}>Giá trị còn lại (2026)</div>
+                <div style={{ fontSize: 21, fontWeight: 700, color: "#34d399", marginTop: 4 }}>{formatVND(totalRem)}</div>
+              </div>
+            </div>
+
+            {/* FORM THÊM SẢN PHẨM CHUYÊN NGHIỆP */}
+            <form
+              onSubmit={handleCreateAsset}
+              style={{
+                background: "#111827",
+                border: "1px solid #1f2937",
+                borderRadius: 16,
+                padding: 20,
+                display: "flex",
+                flexDirection: "column",
+                gap: 16,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, borderBottom: "1px solid #1f2937", paddingBottom: 12 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "#ffffff" }}>Thêm sản phẩm / tài sản mới</h2>
+                  <p style={{ margin: "3px 0 0", fontSize: 13, color: "#9ca3af" }}>Nhập thông tin, số lượng và khấu hao để hệ thống tự tính giá trị</p>
+                </div>
+                <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13.5, background: "#0b0f17", border: "1px solid #1e293b", borderRadius: 10, padding: "8px 14px" }}>
+                  <span>Thành tiền dự kiến: <strong style={{ color: "#60a5fa" }}>{formatVND(previewTotalValue)}</strong></span>
+                  <span>Còn lại (2026): <strong style={{ color: "#34d399" }}>{formatVND(previewRemaining)}</strong></span>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+                <div>
+                  <label style={labelStyle}>Mã sản phẩm / TS</label>
+                  <input value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder="VD: TS-2026-010" style={fieldStyle} />
+                </div>
+                <div style={{ gridColumn: "span 2" }}>
+                  <label style={labelStyle}>Tên sản phẩm / tài sản *</label>
+                  <input value={nameInput} onChange={(e) => setNameInput(e.target.value)} placeholder="Nhập tên thiết bị hoặc sản phẩm..." style={fieldStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Danh mục</label>
+                  <input value={catInput} onChange={(e) => setCatInput(e.target.value)} placeholder="VD: Laptop, Màn hình..." style={fieldStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Trạng thái</label>
+                  <select value={statusInput} onChange={(e) => setStatusInput(e.target.value as AssetStatus)} style={fieldStyle}>
+                    <option value="Đang sử dụng">Đang sử dụng</option>
+                    <option value="Trong kho">Trong kho</option>
+                    <option value="Bảo trì">Bảo trì</option>
+                    <option value="Đã thanh lý">Đã thanh lý</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+                <div>
+                  <label style={labelStyle}>Số lượng</label>
+                  <input type="number" min={1} value={qtyInput} onChange={(e) => setQtyInput(e.target.value)} style={fieldStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Đơn giá (₫)</label>
+                  <input type="number" min={0} value={priceInput} onChange={(e) => setPriceInput(e.target.value)} style={fieldStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Năm mua</label>
+                  <input type="number" min={1990} max={2035} value={yearBoughtInput} onChange={(e) => setYearBoughtInput(e.target.value)} style={fieldStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Thời gian khấu hao (năm)</label>
+                  <input type="number" min={1} max={30} value={yearsInput} onChange={(e) => setYearsInput(e.target.value)} style={fieldStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Vị trí / Kho</label>
+                  <input value={locInput} onChange={(e) => setLocInput(e.target.value)} placeholder="VD: Kho B1, Phòng A2" style={fieldStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Người phụ trách / giữ</label>
+                  <input value={holderInput} onChange={(e) => setHolderInput(e.target.value)} placeholder="Họ tên người giữ" style={fieldStyle} />
+                </div>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, paddingTop: 4 }}>
+                <div style={{ fontSize: 13.5, color: "#34d399" }}>{formNotice}</div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCodeInput("");
+                      setNameInput("");
+                      setFormNotice("");
+                    }}
+                    style={{ background: "#0b0f17", color: "#cbd5e1", border: "1px solid #334155", borderRadius: 9, padding: "10px 14px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
+                  >
+                    Xóa trắng
+                  </button>
+                  <button
+                    type="submit"
+                    style={{ background: "#2563eb", color: "#ffffff", border: 0, borderRadius: 9, padding: "10px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
+                  >
+                    + Thêm sản phẩm
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {/* Tìm kiếm & lọc trạng thái */}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm mã, tên sản phẩm, vị trí, người giữ..." style={{ flex: 1, minWidth: 200, background: "#111827", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 12px", fontSize: 14.5 }} />
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ background: "#111827", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 12px", fontSize: 14.5 }}>
+                <option value="ALL">Tất cả trạng thái</option>
+                <option value="Đang sử dụng">Đang sử dụng</option>
+                <option value="Trong kho">Trong kho</option>
+                <option value="Bảo trì">Bảo trì</option>
+                <option value="Đã thanh lý">Đã thanh lý</option>
+              </select>
+            </div>
+
+            {/* Bảng quản lý & các giá trị của từng sản phẩm */}
+            <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 14, padding: 14, overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #1f2937", color: "#9ca3af", textAlign: "left" }}>
+                    <th style={{ padding: 10 }}>Mã</th>
+                    <th style={{ padding: 10 }}>Sản phẩm</th>
+                    <th style={{ padding: 10 }}>Trạng thái</th>
+                    <th style={{ padding: 10 }}>Vị trí / Người giữ</th>
+                    <th style={{ padding: 10, textAlign: "center" }}>SL</th>
+                    <th style={{ padding: 10, textAlign: "right" }}>Đơn giá</th>
+                    <th style={{ padding: 10, textAlign: "right" }}>Tổng giá trị</th>
+                    <th style={{ padding: 10, textAlign: "right" }}>Còn lại (2026)</th>
+                    <th style={{ padding: 10, textAlign: "right" }}>Quản lý</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAssets.map((a) => {
+                    const isEdit = editingId === a.id;
+                    return (
+                      <tr key={a.id} style={{ borderBottom: "1px solid #1f2937" }}>
+                        <td style={{ padding: 10, fontFamily: "monospace", color: "#60a5fa", fontWeight: 600 }}>{a.code}</td>
+                        <td style={{ padding: 10, fontWeight: 600, color: "#fff" }}>
+                          {isEdit ? (
+                            <input value={editName} onChange={(e) => setEditName(e.target.value)} style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 6, padding: "4px 8px", width: 150 }} />
+                          ) : (
+                            <div>
+                              <div>{a.name}</div>
+                              <div style={{ fontSize: 12, color: "#9ca3af", fontWeight: 400 }}>{a.category} • Mua {a.yearBought} • KH {a.years}n</div>
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: 10 }}>
+                          {isEdit ? (
+                            <select value={editStatus} onChange={(e) => setEditStatus(e.target.value as AssetStatus)} style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 6, padding: "4px 8px" }}>
+                              <option value="Đang sử dụng">Đang sử dụng</option>
+                              <option value="Trong kho">Trong kho</option>
+                              <option value="Bảo trì">Bảo trì</option>
+                              <option value="Đã thanh lý">Đã thanh lý</option>
+                            </select>
+                          ) : (
+                            a.status
+                          )}
+                        </td>
+                        <td style={{ padding: 10, color: "#9ca3af" }}>
+                          {isEdit ? (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                              <input value={editLoc} onChange={(e) => setEditLoc(e.target.value)} placeholder="Vị trí" style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 6, padding: "4px 8px", width: 130 }} />
+                              <input value={editHolder} onChange={(e) => setEditHolder(e.target.value)} placeholder="Người giữ" style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 6, padding: "4px 8px", width: 130 }} />
+                            </div>
+                          ) : (
+                            `${a.location} • ${a.holder}`
+                          )}
+                        </td>
+                        <td style={{ padding: 10, textAlign: "center", fontWeight: 600 }}>
+                          {isEdit ? (
+                            <input type="number" min={1} value={editQty} onChange={(e) => setEditQty(e.target.value)} style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 6, padding: "4px 6px", width: 58, textAlign: "center" }} />
+                          ) : (
+                            a.quantity
+                          )}
+                        </td>
+                        <td style={{ padding: 10, textAlign: "right", color: "#d1d5db" }}>
+                          {isEdit ? (
+                            <input type="number" min={0} value={editPrice} onChange={(e) => setEditPrice(e.target.value)} style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 6, padding: "4px 6px", width: 105, textAlign: "right" }} />
+                          ) : (
+                            formatVND(a.price)
+                          )}
+                        </td>
+                        <td style={{ padding: 10, textAlign: "right", fontWeight: 700, color: "#60a5fa" }}>{formatVND(calcTotalValue(a))}</td>
+                        <td style={{ padding: 10, textAlign: "right", fontWeight: 700, color: "#34d399" }}>
+                          {isEdit ? (
+                            <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
+                              <input type="number" min={1990} value={editYearBought} onChange={(e) => setEditYearBought(e.target.value)} title="Năm mua" style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 6, padding: "4px 6px", width: 62 }} />
+                              <input type="number" min={1} value={editYears} onChange={(e) => setEditYears(e.target.value)} title="Số năm KH" style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 6, padding: "4px 6px", width: 46 }} />
+                            </div>
+                          ) : (
+                            formatVND(calcTotalRemaining(a))
+                          )}
+                        </td>
+                        <td style={{ padding: 10, textAlign: "right", whiteSpace: "nowrap" }}>
+                          {isEdit ? (
+                            <button type="button" onClick={() => saveEdit(a.id)} style={{ background: "#059669", color: "#fff", border: 0, borderRadius: 6, padding: "5px 10px", fontWeight: 600, cursor: "pointer", marginRight: 6 }}>
+                              Lưu
+                            </button>
+                          ) : (
+                            <button type="button" onClick={() => beginEdit(a)} style={{ background: "#1e293b", color: "#93c5fd", border: "1px solid #334155", borderRadius: 6, padding: "5px 10px", fontWeight: 600, cursor: "pointer", marginRight: 6 }}>
+                              Sửa
+                            </button>
+                          )}
+                          <button type="button" onClick={() => deleteAsset(a)} style={{ background: "rgba(239,68,68,0.14)", color: "#fca5a5", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 6, padding: "5px 9px", fontWeight: 600, cursor: "pointer" }}>
+                            Xóa
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {tab === "handover" && (
+          <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 14, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+            <select value={targetAssetId} onChange={(e) => setTargetAssetId(Number(e.target.value))} style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "10px 12px", fontSize: 15 }}>
+              {assets.map((a) => (<option key={a.id} value={a.id}>{a.code} — {a.name} (SL: {a.quantity} • {a.status} • {a.holder})</option>))}
+            </select>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <input value={receiver} onChange={(e) => setReceiver(e.target.value)} placeholder="Người nhận bàn giao" style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "10px 12px", fontSize: 15 }} />
+              <input value={room} onChange={(e) => setRoom(e.target.value)} placeholder="Phòng / Khu vực" style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "10px 12px", fontSize: 15 }} />
+            </div>
+            <div style={{ display: "flex", gap: 10 }}>
+              <button type="button" onClick={() => runHandover("GIVE")} style={{ background: "#2563eb", color: "#fff", border: 0, borderRadius: 8, padding: "10px 16px", fontWeight: 600, cursor: "pointer" }}>Cấp phát tài sản</button>
+              <button type="button" onClick={() => runHandover("RECALL")} style={{ background: "#d97706", color: "#fff", border: 0, borderRadius: 8, padding: "10px 16px", fontWeight: 600, cursor: "pointer" }}>Thu hồi về kho</button>
+            </div>
+          </div>
+        )}
+
+        {tab === "maintenance" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <form onSubmit={addMaint} style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 14, padding: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <select value={maintAssetId} onChange={(e) => setMaintAssetId(Number(e.target.value))} style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 11px", fontSize: 14.5 }}>
+                {assets.map((a) => (<option key={a.id} value={a.id}>{a.code} — {a.name}</option>))}
+              </select>
+              <input value={maintDate} onChange={(e) => setMaintDate(e.target.value)} placeholder="Ngày hẹn" style={{ width: 140, background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 11px", fontSize: 14.5 }} />
+              <input value={maintNote} onChange={(e) => setMaintNote(e.target.value)} placeholder="Nội dung bảo trì..." style={{ flex: 1, minWidth: 180, background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 11px", fontSize: 14.5 }} />
+              <button type="submit" style={{ background: "#2563eb", color: "#fff", border: 0, borderRadius: 8, padding: "9px 14px", fontWeight: 600, cursor: "pointer" }}>+ Thêm lịch</button>
+            </form>
+
+            {maintList.map((m) => (
+              <div key={m.id} style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 12, padding: 14, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                <div>
+                  <strong style={{ color: "#60a5fa" }}>{m.assetCode}</strong> • <strong style={{ color: "#fff" }}>{m.assetName}</strong>
+                  <div style={{ fontSize: 13.5, color: "#9ca3af", marginTop: 2 }}>Hạn: {m.dueDate} — {m.note}</div>
+                </div>
+                <button type="button" onClick={() => toggleMaintDone(m.id)} style={{ background: m.done ? "#059669" : "#1e293b", color: "#fff", border: "1px solid #334155", borderRadius: 8, padding: "6px 12px", fontWeight: 600, cursor: "pointer" }}>
+                  {m.done ? "Đã hoàn tất" : "Đánh dấu xong"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "qr" && (
+          <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 14, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", gap: 8 }}>
+              {!camOpen ? (
+                <button type="button" onClick={openCam} style={{ background: "#2563eb", color: "#fff", border: 0, borderRadius: 8, padding: "9px 14px", fontWeight: 600, cursor: "pointer" }}>Mở camera quét mã</button>
+              ) : (
+                <button type="button" onClick={stopCam} style={{ background: "#dc2626", color: "#fff", border: 0, borderRadius: 8, padding: "9px 14px", fontWeight: 600, cursor: "pointer" }}>Tắt camera</button>
+              )}
+            </div>
+            {camOpen ? (
+              <div style={{ border: "1px solid #374151", borderRadius: 10, overflow: "hidden", maxWidth: 420, background: "#000" }}>
+                <video ref={videoRef} muted playsInline style={{ width: "100%", display: "block", maxHeight: 250, objectFit: "cover" }} />
+              </div>
+            ) : null}
+            <form onSubmit={(e) => { e.preventDefault(); lookupScan(scanInput); }} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input value={scanInput} onChange={(e) => setScanInput(e.target.value)} placeholder="Quét hoặc nhập mã SP/TS (vd: TS-2026-002)..." style={{ flex: 1, minWidth: 200, background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 12px", fontSize: 15 }} />
+              <button type="submit" style={{ background: "#059669", color: "#fff", border: 0, borderRadius: 8, padding: "9px 16px", fontWeight: 600, cursor: "pointer" }}>Xác nhận mã</button>
+            </form>
+            {scanStatus ? (
+              <div style={{ padding: "10px 12px", borderRadius: 8, fontSize: 14.5, background: scanStatus.ok ? "rgba(16,185,129,0.14)" : "rgba(239,68,68,0.14)", color: scanStatus.ok ? "#6ee7b7" : "#fca5a5" }}>
+                {scanStatus.text}
+              </div>
+            ) : null}
+            {assets.map((a) => (
+              <div key={a.id} style={{ display: "flex", justifyContent: "space-between", border: "1px solid #1f2937", borderRadius: 8, padding: "9px 12px", fontSize: 14.5 }}>
+                <div><strong style={{ fontFamily: "monospace", color: "#60a5fa", marginRight: 8 }}>{a.code}</strong><span>{a.name} (SL: {a.quantity})</span></div>
+                <span style={{ color: a.checked ? "#34d399" : "#9ca3af", fontWeight: 600 }}>{a.checked ? "Đã kiểm" : "Chưa kiểm"}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "reports" && (
+          <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 14, padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ fontSize: 15.5, color: "#d1d5db", lineHeight: 1.6 }}>
+              Tổng số lượng: <strong style={{ color: "#fff" }}>{totalQty}</strong> • Tổng giá trị mua: <strong style={{ color: "#60a5fa" }}>{formatVND(totalValue)}</strong> • Đã khấu hao: <strong style={{ color: "#f59e0b" }}>{formatVND(totalDepreciated)}</strong> • Còn lại (2026): <strong style={{ color: "#34d399" }}>{formatVND(totalRem)}</strong>.
+            </div>
+            <div style={{ display: "flex", gap: 10 }}>
+              <button type="button" onClick={exportCsv} style={{ background: "#059669", color: "#fff", border: 0, borderRadius: 8, padding: "10px 16px", fontWeight: 600, cursor: "pointer" }}>Xuất file CSV</button>
+            </div>
+          </div>
+        )}
+
+        {tab === "audit" && (
+          <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 14, padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+            {logs.map((l) => (
+              <div key={l.id} style={{ display: "flex", gap: 10, borderBottom: "1px solid #1f2937", paddingBottom: 8, fontSize: 14.5 }}>
+                <span style={{ fontFamily: "monospace", color: "#9ca3af" }}>{l.time}</span>
+                <strong style={{ color: "#f9fafb" }}>@{l.actor}</strong>
+                <strong style={{ color: "#60a5fa" }}>[{l.module}]</strong>
+                <span>{l.detail}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "roles" && role === "admin" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <form onSubmit={createAccount} style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 14, padding: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input value={newAccUser} onChange={(e) => setNewAccUser(e.target.value)} placeholder="Tên đăng nhập *" style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 11px", fontSize: 14.5 }} />
+              <input value={newAccName} onChange={(e) => setNewAccName(e.target.value)} placeholder="Họ tên" style={{ flex: 1, minWidth: 160, background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 11px", fontSize: 14.5 }} />
+              <select value={newAccRole} onChange={(e) => setNewAccRole(e.target.value as Role)} style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "9px 11px", fontSize: 14.5 }}>
+                <option value="staff">Nhân viên</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button type="submit" style={{ background: "#2563eb", color: "#fff", border: 0, borderRadius: 8, padding: "9px 14px", fontWeight: 600, cursor: "pointer" }}>+ Cấp tài khoản</button>
+            </form>
+
+            {accounts.map((u) => (
+              <div key={u.id} style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 12, padding: 14, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <div>
+                  <strong style={{ color: "#fff" }}>{u.username}</strong> • <span style={{ color: "#9ca3af" }}>{u.fullName}</span>{" "}
+                  <span style={{ fontSize: 13, fontWeight: 700, color: u.role === "admin" ? "#60a5fa" : "#34d399" }}>
+                    [{u.role === "admin" ? "Admin" : "Nhân viên"}]
+                  </span>{" "}
+                  {!u.active ? <span style={{ fontSize: 13, color: "#f87171" }}>(Đã khóa)</span> : null}
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextRole: Role = u.role === "admin" ? "staff" : "admin";
+                      setAccounts((prev) => prev.map((x) => (x.id === u.id ? { ...x, role: nextRole } : x)));
+                      pushLog("Cấp quyền", `Đổi quyền ${u.username} -> ${nextRole}`);
+                    }}
+                    style={{ background: "#0b0f17", border: "1px solid #374151", color: "#fff", borderRadius: 8, padding: "6px 12px", fontSize: 13.5, cursor: "pointer" }}
+                  >
+                    Đổi quyền
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextAct = !u.active;
+                      setAccounts((prev) => prev.map((x) => (x.id === u.id ? { ...x, active: nextAct } : x)));
+                      pushLog("Cấp quyền", `${nextAct ? "Mở khóa" : "Khóa"} ${u.username}`);
+                    }}
+                    style={{ background: u.active ? "rgba(239,68,68,0.14)" : "rgba(16,185,129,0.14)", border: "1px solid #374151", color: u.active ? "#fca5a5" : "#6ee7b7", borderRadius: 8, padding: "6px 12px", fontSize: 13.5, cursor: "pointer" }}
+                  >
+                    {u.active ? "Khóa" : "Mở khóa"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
