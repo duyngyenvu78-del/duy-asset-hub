@@ -440,7 +440,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     const cleanAccount: SavedAccount & { id: string; name: string } = {
       id: account.username,
       username: account.username,
-      password: account.password,
+      password: account.password || (prevMatch && prevMatch.password) || "",
       fullName: account.fullName || account.username,
       name: account.fullName || account.username,
       email: account.email,
