@@ -22,45 +22,45 @@ const APP_KNOWLEDGE_BASE: { keywords: string[]; answer: string }[] = [
   {
     keywords: ["tài sản", "thêm tài sản", "sửa tài sản", "xóa tài sản", "giá trị", "nguyên giá", "danh mục"],
     answer:
-      "Tại phân hệ **Tài sản & Giá trị**:\n" +
-      "• Tài khoản **ADMIN** hoặc nhân viên có vai trò **TÀI SẢN** có thể thêm tài sản mới (mã tài sản, tên thiết bị, danh mục, nguyên giá, phòng ban/người nhận), chỉnh sửa hoặc xóa tài sản.\n" +
+      "Tại phân hệ Tài sản & Giá trị:\n" +
+      "• Tài khoản ADMIN hoặc nhân viên có vai trò TÀI SẢN có thể thêm tài sản mới (mã tài sản, tên thiết bị, danh mục, nguyên giá, phòng ban/người nhận), chỉnh sửa hoặc xóa tài sản.\n" +
       "• Bạn có thể lọc theo trạng thái (Sẵn sàng, Đang sử dụng, Bảo trì...) và tìm kiếm nhanh theo tên hoặc mã tài sản."
   },
   {
     keywords: ["cấp phát", "thu hồi", "bàn giao", "giao tài sản", "người nhận"],
     answer:
-      "Tại phân hệ **Cấp phát & Thu hồi**:\n" +
-      "• Chọn tài sản đang ở trạng thái sẵn sàng, nhập/chọn tên nhân viên nhận và phòng ban tương ứng để thực hiện **Cấp phát**.\n" +
-      "• Khi nhân viên trả thiết bị hoặc luân chuyển, chọn **Thu hồi** để đưa tài sản về trạng thái sẵn sàng trong kho. Mọi lượt bàn giao/thu hồi đều được ghi vào Nhật ký."
+      "Tại phân hệ Cấp phát & Thu hồi:\n" +
+      "• Chọn tài sản đang ở trạng thái sẵn sàng, nhập/chọn tên nhân viên nhận và phòng ban tương ứng để thực hiện Cấp phát.\n" +
+      "• Khi nhân viên trả thiết bị hoặc luân chuyển, chọn Thu hồi để đưa tài sản về trạng thái sẵn sàng trong kho. Mọi lượt bàn giao/thu hồi đều được ghi vào Nhật ký."
   },
   {
     keywords: ["bảo trì", "sửa chữa", "hỏng", "lỗi thiết bị", "hoàn tất bảo trì"],
     answer:
-      "Tại phân hệ **Bảo trì**:\n" +
-      "• Khi thiết bị gặp sự cố, tạo phiếu/chuyển tài sản sang trạng thái **Bảo trì** kèm mô tả tình trạng.\n" +
-      "• Sau khi khắc phục xong, nhấn **Hoàn tất bảo trì** để cập nhật lại trạng thái sử dụng bình thường cho thiết bị."
+      "Tại phân hệ Bảo trì:\n" +
+      "• Khi thiết bị gặp sự cố, tạo phiếu/chuyển tài sản sang trạng thái Bảo trì kèm mô tả tình trạng.\n" +
+      "• Sau khi khắc phục xong, nhấn Hoàn tất bảo trì để cập nhật lại trạng thái sử dụng bình thường cho thiết bị."
   },
   {
     keywords: ["quét mã", "qr", "barcode", "kiểm kê", "mã vạch", "camera"],
     answer:
-      "Tại phân hệ **Quét mã & Kiểm kê**:\n" +
+      "Tại phân hệ Quét mã & Kiểm kê:\n" +
       "• Hỗ trợ quét mã QR và Barcode đa định dạng trực tiếp bằng camera hoặc nhập mã thủ công.\n" +
       "• Sau khi quét, hệ thống tự động đối chiếu với danh mục tài sản để xác nhận khớp mã, kiểm tra tình trạng và ghi nhận kết quả kiểm kê."
   },
   {
     keywords: ["báo cáo", "pdf", "csv", "xuất file", "biểu đồ", "nhật ký", "log", "thống kê"],
     answer:
-      "Tại phân hệ **Báo cáo & Nhật ký**:\n" +
+      "Tại phân hệ Báo cáo & Nhật ký:\n" +
       "• Xem tổng hợp số lượng, cơ cấu và giá trị tài sản qua biểu đồ trực quan.\n" +
-      "• Hỗ trợ xuất báo cáo **PDF** và **CSV** phục vụ đối soát.\n" +
-      "• Tab **Nhật ký** lưu vết toàn bộ thao tác (ai thực hiện, thời gian, nội dung thay đổi) để đảm bảo minh bạch."
+      "• Hỗ trợ xuất báo cáo PDF và CSV phục vụ đối soát.\n" +
+      "• Tab Nhật ký lưu vết toàn bộ thao tác (ai thực hiện, thời gian, nội dung thay đổi) để đảm bảo minh bạch."
   },
   {
     keywords: ["phân quyền", "tài khoản", "admin", "nhân viên", "tạo tài khoản", "thêm tài khoản", "đăng nhập", "mật khẩu", "quên mật khẩu", "đăng ký", "vai trò"],
     answer:
-      "Tại phân hệ **Hồ sơ & Phân quyền** & **Xác thực**:\n" +
-      "• Chỉ **ADMIN** gốc mới có toàn quyền hệ thống và quyền tạo tài khoản nhân viên mới.\n" +
-      "• Khi tạo nhân viên, Admin cấp tên đăng nhập, mật khẩu riêng, chọn **Phòng ban**, **Chức vụ** và **Vai trò chức năng** riêng biệt (**TÀI SẢN**, **CẤP PHÁT**, **BẢO TRÌ**, **KIỂM KÊ**, **BÁO CÁO**).\n" +
+      "Tại phân hệ Hồ sơ & Phân quyền & Xác thực:\n" +
+      "• Chỉ ADMIN gốc mới có toàn quyền hệ thống và quyền tạo tài khoản nhân viên mới.\n" +
+      "• Khi tạo nhân viên, Admin cấp tên đăng nhập, mật khẩu riêng, chọn Phòng ban, Chức vụ và Vai trò chức năng riêng biệt (TÀI SẢN, CẤP PHÁT, BẢO TRÌ, KIỂM KÊ, BÁO CÁO).\n" +
       "• Nếu quên mật khẩu đăng nhập, bạn có thể dùng chức năng khôi phục mật khẩu ngay trên màn hình đăng nhập."
   }
 ];
@@ -82,21 +82,18 @@ function generateSupportReply(rawInput: string): string {
   const q = rawInput.trim().toLowerCase();
   if (!q) return "Vui lòng nhập câu hỏi liên quan đến hệ thống Duy Asset Hub.";
 
-  // Chào hỏi ngắn gọn
   if (/^(xin chào|chào|hello|hi|alo|chào bạn|chào shop|chào ad)[\s!?.]*$/i.test(q)) {
-    return "Xin chào! Tôi là Trợ lý AI Chăm sóc khách hàng của **Duy Asset Hub**. Tôi có thể hướng dẫn bạn sử dụng mọi tính năng trên hệ thống (Tài sản, Cấp phát, Bảo trì, Quét mã & Kiểm kê, Báo cáo, Phân quyền). Bạn cần hỗ trợ mục nào?";
+    return "Xin chào! Tôi là Trợ lý AI Chăm sóc khách hàng của Duy Asset Hub. Tôi có thể hướng dẫn bạn sử dụng mọi tính năng trên hệ thống (Tài sản, Cấp phát, Bảo trì, Quét mã & Kiểm kê, Báo cáo, Phân quyền). Bạn cần hỗ trợ mục nào?";
   }
 
-  // Kiểm tra phạm vi câu hỏi có thuộc web app Duy Asset Hub hay không
   const isRelevant = APP_DOMAIN_TERMS.some((term) => q.includes(term));
   if (!isRelevant) {
     return (
-      "Xin lỗi, tôi là trợ lý chuyên trách của **Duy Asset Hub** nên **không trả lời các câu hỏi ngoài phạm vi hệ thống**.\n\n" +
-      "Bạn vui lòng đặt câu hỏi liên quan đến web app như: *quản lý tài sản, cấp phát/thu hồi, bảo trì thiết bị, quét mã QR/Barcode & kiểm kê, xuất báo cáo PDF/CSV, hoặc quản lý tài khoản & phân quyền*."
+      "Xin lỗi, tôi là trợ lý chuyên trách của Duy Asset Hub nên không trả lời các câu hỏi ngoài phạm vi hệ thống.\n\n" +
+      "Bạn vui lòng đặt câu hỏi liên quan đến web app như: quản lý tài sản, cấp phát/thu hồi, bảo trì thiết bị, quét mã QR/Barcode & kiểm kê, xuất báo cáo PDF/CSV, hoặc quản lý tài khoản & phân quyền."
     );
   }
 
-  // Tìm câu trả lời khớp nhất trong cơ sở tri thức của web app
   let bestScore = 0;
   let bestAnswer = "";
   for (const item of APP_KNOWLEDGE_BASE) {
@@ -113,19 +110,118 @@ function generateSupportReply(rawInput: string): string {
   if (bestAnswer) return bestAnswer;
 
   return (
-    "Tôi đã ghi nhận câu hỏi của bạn về **Duy Asset Hub**. Hệ thống hiện hỗ trợ đầy đủ 6 nghiệp vụ chính: **Tài sản & Giá trị**, **Cấp phát & Thu hồi**, **Bảo trì**, **Quét mã & Kiểm kê**, **Báo cáo & Nhật ký**, và **Hồ sơ & Phân quyền**.\n" +
+    "Tôi đã ghi nhận câu hỏi của bạn về Duy Asset Hub. Hệ thống hiện hỗ trợ đầy đủ 6 nghiệp vụ chính: Tài sản & Giá trị, Cấp phát & Thu hồi, Bảo trì, Quét mã & Kiểm kê, Báo cáo & Nhật ký, và Hồ sơ & Phân quyền.\n" +
     "Bạn muốn tôi hướng dẫn chi tiết thao tác ở phân hệ cụ thể nào?"
   );
 }
 
+const CuteStandingRobotSvg: React.FC<{ size?: number; happy?: boolean }> = ({ size = 66, happy = false }) => (
+  <svg
+    width={size}
+    height={size * 1.18}
+    viewBox="0 0 110 130"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    style={{ display: "block", overflow: "visible" }}
+  >
+    <defs>
+      <linearGradient id="botBodyGrad" x1="20" y1="20" x2="90" y2="115" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#ffffff" />
+        <stop offset="65%" stopColor="#dbeafe" />
+        <stop offset="100%" stopColor="#93c5fd" />
+      </linearGradient>
+      <linearGradient id="botVisorGrad" x1="30" y1="30" x2="80" y2="62" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#0f172a" />
+        <stop offset="100%" stopColor="#1e293b" />
+      </linearGradient>
+      <linearGradient id="botAccentGrad" x1="0" y1="0" x2="110" y2="130" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#38bdf8" />
+        <stop offset="100%" stopColor="#2563eb" />
+      </linearGradient>
+      <radialGradient id="botShadowGrad" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="rgba(56, 189, 248, 0.45)" />
+        <stop offset="100%" stopColor="rgba(56, 189, 248, 0)" />
+      </radialGradient>
+    </defs>
+
+    {/* Bóng phát sáng dưới chân đứng */}
+    <ellipse cx="55" cy="122" rx="30" ry="6.5" fill="url(#botShadowGrad)" />
+
+    {/* Hai chân đứng nhỏ xinh */}
+    <rect x="37" y="102" width="13" height="16" rx="6.5" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="1.8" />
+    <rect x="60" y="102" width="13" height="16" rx="6.5" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="1.8" />
+    <path d="M35 114C35 111.5 38 110 43.5 110C49 110 52 111.5 52 114V117C52 118.5 50.5 119.5 49 119.5H38C36.5 119.5 35 118.5 35 117V114Z" fill="#2563eb" />
+    <path d="M58 114C58 111.5 61 110 66.5 110C72 110 75 111.5 75 114V117C75 118.5 73.5 119.5 72 119.5H61C59.5 119.5 58 118.5 58 117V114Z" fill="#2563eb" />
+
+    {/* Tay trái buông tự nhiên */}
+    <rect x="14" y="70" width="12" height="26" rx="6" transform="rotate(12 14 70)" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="1.8" />
+
+    {/* Tay phải vẫy chào */}
+    <g className="duy-bot-wave" style={{ transformOrigin: "86px 74px" }}>
+      <rect x="84" y="53" width="12" height="25" rx="6" transform="rotate(28 84 53)" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="1.8" />
+      <circle cx="96" cy="51" r="5" fill="#38bdf8" />
+    </g>
+
+    {/* Thân robot tròn dễ thương */}
+    <rect x="27" y="66" width="56" height="40" rx="20" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="2" />
+    {/* Màn hình ngực hiển thị trái tim / nhịp sóng */}
+    <rect x="38" y="75" width="34" height="19" rx="9.5" fill="#0f172a" stroke="#38bdf8" strokeWidth="1.4" />
+    <path
+      d="M44 85H49L52 80L56 90L59 83L61 85H66"
+      stroke="#34d399"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+
+    {/* Ăng-ten trên đỉnh đầu */}
+    <line x1="55" y1="10" x2="55" y2="21" stroke="#60a5fa" strokeWidth="3" strokeLinecap="round" />
+    <circle cx="55" cy="8" r="5.5" fill="#38bdf8" />
+    <circle cx="53.5" cy="6.5" r="1.8" fill="#ffffff" />
+
+    {/* Tai nghe hai bên đầu */}
+    <rect x="16" y="34" width="8" height="20" rx="4" fill="url(#botAccentGrad)" />
+    <rect x="86" y="34" width="8" height="20" rx="4" fill="url(#botAccentGrad)" />
+
+    {/* Đầu robot bo tròn */}
+    <rect x="22" y="20" width="66" height="46" rx="22" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="2.2" />
+
+    {/* Mặt kính hiển thị biểu cảm */}
+    <rect x="29" y="27" width="52" height="32" rx="15" fill="url(#botVisorGrad)" stroke="#38bdf8" strokeWidth="1.5" />
+
+    {/* Má hồng dễ thương */}
+    <ellipse cx="37" cy="48" rx="4" ry="2.2" fill="rgba(244, 114, 182, 0.55)" />
+    <ellipse cx="73" cy="48" rx="4" ry="2.2" fill="rgba(244, 114, 182, 0.55)" />
+
+    {/* Đôi mắt xanh cyan phát sáng */}
+    {happy ? (
+      <>
+        <path d="M38 42C40 38 45 38 47 42" stroke="#38bdf8" strokeWidth="3" strokeLinecap="round" />
+        <path d="M63 42C65 38 70 38 72 42" stroke="#38bdf8" strokeWidth="3" strokeLinecap="round" />
+      </>
+    ) : (
+      <>
+        <circle cx="42.5" cy="41" r="4.6" fill="#38bdf8" />
+        <circle cx="41" cy="39.5" r="1.6" fill="#ffffff" />
+        <circle cx="67.5" cy="41" r="4.6" fill="#38bdf8" />
+        <circle cx="66" cy="39.5" r="1.6" fill="#ffffff" />
+      </>
+    )}
+
+    {/* Miệng cười nhỏ */}
+    <path d="M49 48.5C51.5 51.5 58.5 51.5 61 48.5" stroke="#38bdf8" strokeWidth="2.4" strokeLinecap="round" />
+  </svg>
+);
+
 export const CustomerSupportAi: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
       sender: "ai",
-      text: "Xin chào! Tôi là **Trợ lý AI Chăm sóc khách hàng** của **Duy Asset Hub**.\nTôi nắm rõ toàn bộ tính năng và quy trình vận hành của hệ thống này. Bạn cần giải đáp gì về web app?",
+      text: "Xin chào! Tôi là Trợ lý AI Chăm sóc khách hàng của Duy Asset Hub.\nTôi nắm rõ toàn bộ tính năng và quy trình vận hành của hệ thống này. Bạn cần giải đáp gì về web app?",
       time: nowTime()
     }
   ]);
@@ -160,21 +256,40 @@ export const CustomerSupportAi: React.FC = () => {
 
   return (
     <>
+      <style>{`
+        @keyframes duyBotFloat {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-5px); }
+        }
+        @keyframes duyBotWave {
+          0%, 100% { transform: rotate(0deg); }
+          25% { transform: rotate(-16deg); }
+          50% { transform: rotate(10deg); }
+          75% { transform: rotate(-12deg); }
+        }
+        .duy-bot-launcher {
+          animation: duyBotFloat 3.2s ease-in-out infinite;
+        }
+        .duy-bot-launcher:hover .duy-bot-wave {
+          animation: duyBotWave 0.9s ease-in-out infinite;
+        }
+      `}</style>
+
       {open && (
         <div
           style={{
             position: "fixed",
-            right: "22px",
-            bottom: "84px",
-            width: "370px",
+            right: "24px",
+            bottom: "118px",
+            width: "380px",
             maxWidth: "calc(100vw - 32px)",
-            height: "490px",
-            maxHeight: "calc(100vh - 110px)",
-            borderRadius: "16px",
+            height: "500px",
+            maxHeight: "calc(100vh - 140px)",
+            borderRadius: "20px",
             background: "rgba(15, 23, 42, 0.94)",
-            backdropFilter: "blur(16px)",
-            border: "1px solid rgba(96, 165, 250, 0.35)",
-            boxShadow: "0 20px 45px rgba(2, 6, 23, 0.75)",
+            backdropFilter: "blur(18px)",
+            border: "1px solid rgba(56, 189, 248, 0.4)",
+            boxShadow: "0 24px 55px rgba(2, 6, 23, 0.8), 0 0 24px rgba(37, 99, 235, 0.22)",
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
@@ -182,11 +297,11 @@ export const CustomerSupportAi: React.FC = () => {
             color: "#f8fafc"
           }}
         >
-          {/* Header */}
+          {/* Header có avatar robot dễ thương */}
           <div
             style={{
-              padding: "13px 16px",
-              background: "linear-gradient(135deg, rgba(37, 99, 235, 0.35), rgba(14, 165, 233, 0.2))",
+              padding: "12px 16px",
+              background: "linear-gradient(135deg, rgba(37, 99, 235, 0.38), rgba(14, 165, 233, 0.22))",
               borderBottom: "1px solid rgba(148, 163, 184, 0.18)",
               display: "flex",
               alignItems: "center",
@@ -194,17 +309,34 @@ export const CustomerSupportAi: React.FC = () => {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <span
+              <div
                 style={{
-                  width: "10px",
-                  height: "10px",
-                  borderRadius: "50%",
-                  background: "#34d399",
-                  boxShadow: "0 0 8px #34d399"
+                  width: "38px",
+                  height: "38px",
+                  borderRadius: "12px",
+                  background: "rgba(15, 23, 42, 0.75)",
+                  border: "1px solid rgba(56, 189, 248, 0.45)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  overflow: "hidden"
                 }}
-              />
+              >
+                <CuteStandingRobotSvg size={30} happy />
+              </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: "0.92rem" }}>Trợ lý AI Duy Asset Hub</div>
+                <div style={{ fontWeight: 700, fontSize: "0.93rem", display: "flex", alignItems: "center", gap: "6px" }}>
+                  <span>Trợ lý AI Duy Asset Hub</span>
+                  <span
+                    style={{
+                      width: "8px",
+                      height: "8px",
+                      borderRadius: "50%",
+                      background: "#34d399",
+                      boxShadow: "0 0 8px #34d399"
+                    }}
+                  />
+                </div>
                 <div style={{ fontSize: "0.73rem", color: "#93c5fd" }}>CSKH & Hướng dẫn hệ thống 24/7</div>
               </div>
             </div>
@@ -212,12 +344,13 @@ export const CustomerSupportAi: React.FC = () => {
               type="button"
               onClick={() => setOpen(false)}
               style={{
-                background: "transparent",
-                border: "none",
+                background: "rgba(30, 41, 59, 0.7)",
+                border: "1px solid rgba(148, 163, 184, 0.25)",
+                borderRadius: "8px",
                 color: "#cbd5e1",
-                fontSize: "1.1rem",
+                fontSize: "0.95rem",
                 cursor: "pointer",
-                padding: "4px 8px"
+                padding: "4px 9px"
               }}
               aria-label="Đóng trợ lý AI"
             >
@@ -244,9 +377,9 @@ export const CustomerSupportAi: React.FC = () => {
                 style={{
                   padding: "4px 10px",
                   borderRadius: "999px",
-                  border: "1px solid rgba(96, 165, 250, 0.35)",
+                  border: "1px solid rgba(56, 189, 248, 0.35)",
                   background: "rgba(30, 41, 59, 0.85)",
-                  color: "#bfdbfe",
+                  color: "#bae6fd",
                   fontSize: "0.73rem",
                   whiteSpace: "nowrap",
                   cursor: "pointer"
@@ -275,17 +408,21 @@ export const CustomerSupportAi: React.FC = () => {
                 style={{
                   alignSelf: m.sender === "user" ? "flex-end" : "flex-start",
                   maxWidth: "85%",
-                  padding: "10px 12px",
-                  borderRadius: m.sender === "user" ? "14px 14px 4px 14px" : "14px 14px 14px 4px",
-                  background: m.sender === "user" ? "rgba(37, 99, 235, 0.88)" : "rgba(30, 41, 59, 0.9)",
-                  border: m.sender === "user" ? "1px solid rgba(96, 165, 250, 0.5)" : "1px solid rgba(148, 163, 184, 0.2)",
+                  padding: "10px 13px",
+                  borderRadius: m.sender === "user" ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
+                  background: m.sender === "user"
+                    ? "linear-gradient(135deg, rgba(37, 99, 235, 0.92), rgba(2, 132, 199, 0.92))"
+                    : "rgba(30, 41, 59, 0.92)",
+                  border: m.sender === "user"
+                    ? "1px solid rgba(96, 165, 250, 0.55)"
+                    : "1px solid rgba(148, 163, 184, 0.22)",
                   fontSize: "0.83rem",
                   lineHeight: 1.5,
                   whiteSpace: "pre-line"
                 }}
               >
-                <div>{m.text.replace(/\*\*/g, "")}</div>
-                <div style={{ fontSize: "0.68rem", color: "#94a3b8", marginTop: "4px", textAlign: "right" }}>
+                <div>{m.text}</div>
+                <div style={{ fontSize: "0.68rem", color: m.sender === "user" ? "#dbeafe" : "#94a3b8", marginTop: "4px", textAlign: "right" }}>
                   {m.time}
                 </div>
               </div>
@@ -341,31 +478,49 @@ export const CustomerSupportAi: React.FC = () => {
         </div>
       )}
 
-      {/* Nút mở Trợ lý AI góc dưới bên phải */}
+      {/* Nhân vật Robot đứng dễ thương ở góc dưới bên phải */}
       <button
         type="button"
+        className="duy-bot-launcher"
         onClick={() => setOpen((v) => !v)}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        aria-label="Mở Trợ lý AI CSKH"
         style={{
           position: "fixed",
           right: "22px",
-          bottom: "22px",
-          padding: "12px 18px",
-          borderRadius: "999px",
-          border: "1px solid rgba(96, 165, 250, 0.55)",
-          background: "linear-gradient(135deg, rgba(37, 99, 235, 0.95), rgba(14, 116, 144, 0.95))",
-          color: "#ffffff",
-          fontWeight: 700,
-          fontSize: "0.86rem",
-          boxShadow: "0 10px 25px rgba(2, 6, 23, 0.65)",
+          bottom: "18px",
+          background: "transparent",
+          border: "none",
+          padding: 0,
           cursor: "pointer",
           zIndex: 9999,
           display: "flex",
+          flexDirection: "column",
           alignItems: "center",
-          gap: "8px"
+          gap: "2px",
+          filter: "drop-shadow(0 10px 18px rgba(2, 6, 23, 0.75))"
         }}
       >
-        <span>🤖</span>
-        <span>{open ? "Ẩn Trợ lý AI" : "Trợ lý AI CSKH"}</span>
+        {/* Bong bóng nhãn nhỏ xinh phía trên đầu robot */}
+        <span
+          style={{
+            padding: "3px 10px",
+            borderRadius: "999px",
+            background: "rgba(15, 23, 42, 0.9)",
+            border: "1px solid rgba(56, 189, 248, 0.55)",
+            color: "#e0f2fe",
+            fontSize: "0.72rem",
+            fontWeight: 700,
+            letterSpacing: "0.01em",
+            boxShadow: "0 4px 12px rgba(2, 6, 23, 0.6)"
+          }}
+        >
+          {open ? "Thu nhỏ" : "Trợ lý AI"}
+        </span>
+
+        {/* Hình chú Robot đứng toàn thân */}
+        <CuteStandingRobotSvg size={64} happy={hovered || open} />
       </button>
     </>
   );
