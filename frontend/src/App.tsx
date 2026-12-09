@@ -3470,21 +3470,7 @@ export function App() {
                               {acc.role.toUpperCase()}
                             </span>
 
-                            {isAdmin && !isSelf && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextRole: "admin" | "staff" = "staff";
-                                  setAccounts((prev) =>
-                                    prev.map((x) => (x.username === acc.username ? { ...x, role: nextRole } : x))
-                                  );
-                                  addLog("Hồ sơ & Phân quyền", `Đổi vai trò ${acc.fullName} (${acc.username}) thành ${nextRole.toUpperCase()}`);
-                                }}
-                                style={ghostBtn}
-                              >
-                                Đổi sang {acc.role === "admin" ? "STAFF" : "ADMIN"}
-                              </button>
-                            )}
+                            
                           </div>
                         </div>
                       );
