@@ -3450,7 +3450,7 @@ export function App() {
                               </span>
                             </div>
                             <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginTop: "3px" }}>
-                              {acc.role === "admin" ? "Quyền quản trị đầy đủ toàn hệ thống" : "Quyền vận hành, quét mã & kiểm kê"}
+                              {acc.role === "admin" ? "Quyền quản trị đầy đủ toàn hệ thống" : ((acc as any).functionalRole ? `Vai trò chức năng: ${(acc as any).functionalRole}` : "Quyền vận hành, quét mã & kiểm kê")}
                               {isSelf ? " • Tài khoản đang đăng nhập" : ""}
                             </div>
                           </div>
