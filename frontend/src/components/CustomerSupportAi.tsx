@@ -7,6 +7,13 @@ interface ChatMessage {
   time: string;
 }
 
+interface BotPos {
+  right: number;
+  bottom: number;
+}
+
+const DEFAULT_POS: BotPos = { right: 22, bottom: 18 };
+
 const APP_KNOWLEDGE_BASE: { keywords: string[]; answer: string }[] = [
   {
     keywords: ["duy asset hub", "hệ thống là gì", "web này", "app này", "tổng quan", "giới thiệu", "chức năng chính"],
@@ -78,6 +85,15 @@ function nowTime(): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function clampPos(right: number, bottom: number): BotPos {
+  const maxRight = Math.max(12, window.innerWidth - 96);
+  const maxBottom = Math.max(12, window.innerHeight - 115);
+  return {
+    right: Math.min(Math.max(12, right), maxRight),
+    bottom: Math.min(Math.max(12, bottom), maxBottom)
+  };
+}
+
 function generateSupportReply(rawInput: string): string {
   const q = rawInput.trim().toLowerCase();
   if (!q) return "Vui lòng nhập câu hỏi liên quan đến hệ thống Duy Asset Hub.";
@@ -122,7 +138,7 @@ const CuteStandingRobotSvg: React.FC<{ size?: number; happy?: boolean }> = ({ si
     viewBox="0 0 110 130"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
-    style={{ display: "block", overflow: "visible" }}
+    style={{ display: "block", overflow: "visible", pointerEvents: "none" }}
   >
     <defs>
       <linearGradient id="botBodyGrad" x1="20" y1="20" x2="90" y2="115" gradientUnits="userSpaceOnUse">
@@ -144,27 +160,21 @@ const CuteStandingRobotSvg: React.FC<{ size?: number; happy?: boolean }> = ({ si
       </radialGradient>
     </defs>
 
-    {/* Bóng phát sáng dưới chân đứng */}
     <ellipse cx="55" cy="122" rx="30" ry="6.5" fill="url(#botShadowGrad)" />
 
-    {/* Hai chân đứng nhỏ xinh */}
     <rect x="37" y="102" width="13" height="16" rx="6.5" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="1.8" />
     <rect x="60" y="102" width="13" height="16" rx="6.5" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="1.8" />
     <path d="M35 114C35 111.5 38 110 43.5 110C49 110 52 111.5 52 114V117C52 118.5 50.5 119.5 49 119.5H38C36.5 119.5 35 118.5 35 117V114Z" fill="#2563eb" />
     <path d="M58 114C58 111.5 61 110 66.5 110C72 110 75 111.5 75 114V117C75 118.5 73.5 119.5 72 119.5H61C59.5 119.5 58 118.5 58 117V114Z" fill="#2563eb" />
 
-    {/* Tay trái buông tự nhiên */}
     <rect x="14" y="70" width="12" height="26" rx="6" transform="rotate(12 14 70)" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="1.8" />
 
-    {/* Tay phải vẫy chào */}
     <g className="duy-bot-wave" style={{ transformOrigin: "86px 74px" }}>
       <rect x="84" y="53" width="12" height="25" rx="6" transform="rotate(28 84 53)" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="1.8" />
       <circle cx="96" cy="51" r="5" fill="#38bdf8" />
     </g>
 
-    {/* Thân robot tròn dễ thương */}
     <rect x="27" y="66" width="56" height="40" rx="20" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="2" />
-    {/* Màn hình ngực hiển thị trái tim / nhịp sóng */}
     <rect x="38" y="75" width="34" height="19" rx="9.5" fill="#0f172a" stroke="#38bdf8" strokeWidth="1.4" />
     <path
       d="M44 85H49L52 80L56 90L59 83L61 85H66"
@@ -174,26 +184,19 @@ const CuteStandingRobotSvg: React.FC<{ size?: number; happy?: boolean }> = ({ si
       strokeLinejoin="round"
     />
 
-    {/* Ăng-ten trên đỉnh đầu */}
     <line x1="55" y1="10" x2="55" y2="21" stroke="#60a5fa" strokeWidth="3" strokeLinecap="round" />
     <circle cx="55" cy="8" r="5.5" fill="#38bdf8" />
     <circle cx="53.5" cy="6.5" r="1.8" fill="#ffffff" />
 
-    {/* Tai nghe hai bên đầu */}
     <rect x="16" y="34" width="8" height="20" rx="4" fill="url(#botAccentGrad)" />
     <rect x="86" y="34" width="8" height="20" rx="4" fill="url(#botAccentGrad)" />
 
-    {/* Đầu robot bo tròn */}
     <rect x="22" y="20" width="66" height="46" rx="22" fill="url(#botBodyGrad)" stroke="#60a5fa" strokeWidth="2.2" />
-
-    {/* Mặt kính hiển thị biểu cảm */}
     <rect x="29" y="27" width="52" height="32" rx="15" fill="url(#botVisorGrad)" stroke="#38bdf8" strokeWidth="1.5" />
 
-    {/* Má hồng dễ thương */}
     <ellipse cx="37" cy="48" rx="4" ry="2.2" fill="rgba(244, 114, 182, 0.55)" />
     <ellipse cx="73" cy="48" rx="4" ry="2.2" fill="rgba(244, 114, 182, 0.55)" />
 
-    {/* Đôi mắt xanh cyan phát sáng */}
     {happy ? (
       <>
         <path d="M38 42C40 38 45 38 47 42" stroke="#38bdf8" strokeWidth="3" strokeLinecap="round" />
@@ -208,7 +211,6 @@ const CuteStandingRobotSvg: React.FC<{ size?: number; happy?: boolean }> = ({ si
       </>
     )}
 
-    {/* Miệng cười nhỏ */}
     <path d="M49 48.5C51.5 51.5 58.5 51.5 61 48.5" stroke="#38bdf8" strokeWidth="2.4" strokeLinecap="round" />
   </svg>
 );
@@ -216,6 +218,8 @@ const CuteStandingRobotSvg: React.FC<{ size?: number; happy?: boolean }> = ({ si
 export const CustomerSupportAi: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [pos, setPos] = useState<BotPos>(DEFAULT_POS);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -225,13 +229,83 @@ export const CustomerSupportAi: React.FC = () => {
       time: nowTime()
     }
   ]);
+
   const listRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    startRight: number;
+    startBottom: number;
+  }>({
+    active: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    startRight: DEFAULT_POS.right,
+    startBottom: DEFAULT_POS.bottom
+  });
 
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
   }, [messages, open]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setPos((prev) => clampPos(prev.right, prev.bottom));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const st = dragStateRef.current;
+      if (!st.active) return;
+      const dx = e.clientX - st.startX;
+      const dy = e.clientY - st.startY;
+      if (Math.hypot(dx, dy) > 5) {
+        st.moved = true;
+      }
+      if (st.moved) {
+        setPos(clampPos(st.startRight - dx, st.startBottom - dy));
+      }
+    };
+
+    const onPointerUp = () => {
+      const st = dragStateRef.current;
+      if (!st.active) return;
+      const wasClick = !st.moved;
+      st.active = false;
+      setDragging(false);
+      if (wasClick) {
+        setOpen((v) => !v);
+      }
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      startRight: pos.right,
+      startBottom: pos.bottom
+    };
+    setDragging(true);
+  };
 
   const handleSend = (preset?: string) => {
     const content = (preset ?? input).trim();
@@ -254,6 +328,9 @@ export const CustomerSupportAi: React.FC = () => {
     if (!preset) setInput("");
   };
 
+  const panelRight = Math.min(Math.max(16, pos.right), Math.max(16, window.innerWidth - 396));
+  const panelBottom = Math.min(Math.max(16, pos.bottom + 98), Math.max(16, window.innerHeight - 516));
+
   return (
     <>
       <style>{`
@@ -269,6 +346,12 @@ export const CustomerSupportAi: React.FC = () => {
         }
         .duy-bot-launcher {
           animation: duyBotFloat 3.2s ease-in-out infinite;
+          touch-action: none;
+          user-select: none;
+        }
+        .duy-bot-launcher.is-dragging {
+          animation: none;
+          cursor: grabbing;
         }
         .duy-bot-launcher:hover .duy-bot-wave {
           animation: duyBotWave 0.9s ease-in-out infinite;
@@ -279,12 +362,12 @@ export const CustomerSupportAi: React.FC = () => {
         <div
           style={{
             position: "fixed",
-            right: "24px",
-            bottom: "118px",
+            right: `${panelRight}px`,
+            bottom: `${panelBottom}px`,
             width: "380px",
             maxWidth: "calc(100vw - 32px)",
             height: "500px",
-            maxHeight: "calc(100vh - 140px)",
+            maxHeight: "calc(100vh - 135px)",
             borderRadius: "20px",
             background: "rgba(15, 23, 42, 0.94)",
             backdropFilter: "blur(18px)",
@@ -305,7 +388,8 @@ export const CustomerSupportAi: React.FC = () => {
               borderBottom: "1px solid rgba(148, 163, 184, 0.18)",
               display: "flex",
               alignItems: "center",
-              justifyContent: "space-between"
+              justifyContent: "space-between",
+              gap: "8px"
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -340,22 +424,42 @@ export const CustomerSupportAi: React.FC = () => {
                 <div style={{ fontSize: "0.73rem", color: "#93c5fd" }}>CSKH & Hướng dẫn hệ thống 24/7</div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              style={{
-                background: "rgba(30, 41, 59, 0.7)",
-                border: "1px solid rgba(148, 163, 184, 0.25)",
-                borderRadius: "8px",
-                color: "#cbd5e1",
-                fontSize: "0.95rem",
-                cursor: "pointer",
-                padding: "4px 9px"
-              }}
-              aria-label="Đóng trợ lý AI"
-            >
-              ✕
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              {(pos.right !== DEFAULT_POS.right || pos.bottom !== DEFAULT_POS.bottom) && (
+                <button
+                  type="button"
+                  onClick={() => setPos(DEFAULT_POS)}
+                  style={{
+                    background: "rgba(30, 41, 59, 0.7)",
+                    border: "1px solid rgba(148, 163, 184, 0.25)",
+                    borderRadius: "8px",
+                    color: "#bae6fd",
+                    fontSize: "0.7rem",
+                    cursor: "pointer",
+                    padding: "5px 8px",
+                    whiteSpace: "nowrap"
+                  }}
+                >
+                  Về góc mặc định
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                style={{
+                  background: "rgba(30, 41, 59, 0.7)",
+                  border: "1px solid rgba(148, 163, 184, 0.25)",
+                  borderRadius: "8px",
+                  color: "#cbd5e1",
+                  fontSize: "0.95rem",
+                  cursor: "pointer",
+                  padding: "4px 9px"
+                }}
+                aria-label="Đóng trợ lý AI"
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           {/* Gợi ý nhanh */}
@@ -478,22 +582,24 @@ export const CustomerSupportAi: React.FC = () => {
         </div>
       )}
 
-      {/* Nhân vật Robot đứng dễ thương ở góc dưới bên phải */}
+      {/* Chú robot đứng kéo thả tự do trên màn hình */}
       <button
         type="button"
-        className="duy-bot-launcher"
-        onClick={() => setOpen((v) => !v)}
+        className={`duy-bot-launcher${dragging ? " is-dragging" : ""}`}
+        onPointerDown={handlePointerDown}
+        onDoubleClick={() => setPos(DEFAULT_POS)}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        aria-label="Mở Trợ lý AI CSKH"
+        title="Kéo để di chuyển • Nhấn để mở Trợ lý AI • Nhấp đúp để về góc mặc định"
+        aria-label="Di chuyển hoặc mở Trợ lý AI CSKH"
         style={{
           position: "fixed",
-          right: "22px",
-          bottom: "18px",
+          right: `${pos.right}px`,
+          bottom: `${pos.bottom}px`,
           background: "transparent",
           border: "none",
           padding: 0,
-          cursor: "pointer",
+          cursor: dragging ? "grabbing" : "grab",
           zIndex: 9999,
           display: "flex",
           flexDirection: "column",
@@ -502,7 +608,6 @@ export const CustomerSupportAi: React.FC = () => {
           filter: "drop-shadow(0 10px 18px rgba(2, 6, 23, 0.75))"
         }}
       >
-        {/* Bong bóng nhãn nhỏ xinh phía trên đầu robot */}
         <span
           style={{
             padding: "3px 10px",
@@ -519,8 +624,7 @@ export const CustomerSupportAi: React.FC = () => {
           {open ? "Thu nhỏ" : "Trợ lý AI"}
         </span>
 
-        {/* Hình chú Robot đứng toàn thân */}
-        <CuteStandingRobotSvg size={64} happy={hovered || open} />
+        <CuteStandingRobotSvg size={64} happy={hovered || open || dragging} />
       </button>
     </>
   );
