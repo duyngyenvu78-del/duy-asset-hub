@@ -1,3 +1,4 @@
+import { CustomerSupportAi } from "./components/CustomerSupportAi";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AuthScreen } from "./components/AuthScreen";
 
@@ -3576,6 +3577,7 @@ export function App() {
           </div>
         )}
       </div>
+          <CustomerSupportAi />
     </div>
   );
 }
