@@ -3442,7 +3442,11 @@ export function App() {
                   </h2>
                   <div style={{ fontSize: "0.82rem", color: "#94a3b8", marginBottom: "16px", lineHeight: 1.65 }}>
                     • <strong style={{ color: "#f8fafc" }}>ADMIN</strong>: toàn quyền thêm/sửa/xóa tài sản, cấp phát/thu hồi, quản lý bảo trì và kiểm kê.
-                    <br />• <strong style={{ color: "#f8fafc" }}>STAFF</strong>: tra cứu tài sản, quét mã/kiểm kê và đối chiếu danh mục.
+                    <br />• <strong style={{ color: "#60a5fa" }}>TÀI SẢN</strong>: quản lý danh mục, thông tin & giá trị tài sản.
+                  <br />• <strong style={{ color: "#c084fc" }}>CẤP PHÁT</strong>: thực hiện bàn giao, cấp phát & thu hồi thiết bị.
+                  <br />• <strong style={{ color: "#fbbf24" }}>BẢO TRÌ</strong>: tiếp nhận yêu cầu, chuyển & hoàn tất bảo trì.
+                  <br />• <strong style={{ color: "#38bdf8" }}>KIỂM KÊ</strong>: quét mã QR/Barcode & đối chiếu kiểm kê thực tế.
+                  <br />• <strong style={{ color: "#f472b6" }}>BÁO CÁO</strong>: theo dõi biểu đồ, xuất báo cáo & nhật ký hệ thống.
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
