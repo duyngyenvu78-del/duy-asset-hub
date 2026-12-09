@@ -13,6 +13,42 @@ export interface SavedAccount {
 
 export type AssetStatus = "Đang sử dụng" | "Trong kho" | "Bảo trì";
 
+const ROLE_BY_FUNCTION: Array<{ value: string; label: string }> = [
+  { value: "staff_asset", label: "Nhân viên Quản lý tài sản & giá trị" },
+  { value: "staff_handover", label: "Nhân viên Cấp phát & thu hồi" },
+  { value: "staff_maintenance", label: "Nhân viên Bảo trì thiết bị" },
+  { value: "staff_inventory", label: "Nhân viên Quét mã & kiểm kê" },
+  { value: "staff_report", label: "Nhân viên Báo cáo & nhật ký" },
+];
+
+const DEPT_CONFIG: Record<string, { defaultRole: string; positions: string[] }> = {
+  "Phòng Kỹ thuật A2": {
+    defaultRole: "staff_maintenance",
+    positions: ["Kỹ thuật viên thiết bị", "Chuyên viên kỹ thuật A2", "Nhân viên vận hành kỹ thuật"],
+  },
+  "Văn phòng chính": {
+    defaultRole: "staff_asset",
+    positions: ["Nhân viên văn phòng", "Chuyên viên quản lý danh mục", "Trợ lý văn phòng"],
+  },
+  "Phòng Hành chính - Nhân sự": {
+    defaultRole: "staff_handover",
+    positions: ["Chuyên viên nhân sự", "Nhân viên cấp phát & bàn giao", "Chuyên viên hành chính"],
+  },
+  "Phòng Kế toán - Tài chính": {
+    defaultRole: "staff_report",
+    positions: ["Kế toán tài sản & khấu hao", "Chuyên viên báo cáo tài chính", "Kế toán kiểm soát"],
+  },
+  "Phòng Kinh doanh": {
+    defaultRole: "staff_asset",
+    positions: ["Chuyên viên kinh doanh", "Nhân viên điều phối thiết bị", "Chuyên viên phát triển khách hàng"],
+  },
+  "Kho B1": {
+    defaultRole: "staff_inventory",
+    positions: ["Thủ kho B1", "Nhân viên quét mã & kiểm kê", "Nhân viên nhập xuất kho"],
+  },
+};
+
+
 const DEPT_POSITIONS_MAP: Record<string, string[]> = {
   "Phòng Kỹ thuật A2": ["Kỹ thuật viên thiết bị", "Chuyên viên phần cứng", "Nhân viên vận hành kỹ thuật"],
   "Văn phòng chính": ["Nhân viên văn phòng", "Chuyên viên hành chính tổng hợp", "Trợ lý văn phòng"],
