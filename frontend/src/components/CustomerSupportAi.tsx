@@ -86,8 +86,8 @@ function nowTime(): string {
 }
 
 function clampPos(right: number, bottom: number): BotPos {
-  const maxRight = Math.max(12, window.innerWidth - 96);
-  const maxBottom = Math.max(12, window.innerHeight - 115);
+  const maxRight = Math.max(12, window.innerWidth - 118);
+  const maxBottom = Math.max(12, window.innerHeight - 145);
   return {
     right: Math.min(Math.max(12, right), maxRight),
     bottom: Math.min(Math.max(12, bottom), maxBottom)
@@ -329,7 +329,7 @@ export const CustomerSupportAi: React.FC = () => {
   };
 
   const panelRight = Math.min(Math.max(16, pos.right), Math.max(16, window.innerWidth - 396));
-  const panelBottom = Math.min(Math.max(16, pos.bottom + 98), Math.max(16, window.innerHeight - 516));
+  const panelBottom = Math.min(Math.max(16, pos.bottom + 126), Math.max(16, window.innerHeight - 516));
 
   return (
     <>
@@ -624,7 +624,7 @@ export const CustomerSupportAi: React.FC = () => {
           {open ? "Thu nhỏ" : "Trợ lý AI"}
         </span>
 
-        <CuteStandingRobotSvg size={64} happy={hovered || open || dragging} />
+        <CuteStandingRobotSvg size={88} happy={hovered || open || dragging} />
       </button>
     </>
   );
