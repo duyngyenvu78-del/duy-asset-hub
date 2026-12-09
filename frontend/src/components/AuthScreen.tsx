@@ -373,7 +373,11 @@ function saveRememberedCredential(
   remember: boolean
 ): RememberedCredential[] {
   if (typeof window === "undefined") return [];
-  const current = loadRememberedList().filter(
+  const allPrev = loadRememberedList();
+  const prevMatch = allPrev.find(
+    (item) => item.username.toLowerCase() === account.username.toLowerCase()
+  );
+  const current = allPrev.filter(
     (item) => item.username.toLowerCase() !== account.username.toLowerCase()
   );
   if (!remember) {
@@ -386,7 +390,7 @@ function saveRememberedCredential(
   const next: RememberedCredential[] = [
     {
       identifier: identifierInput.trim() || account.username,
-      password: account.password,
+      password: account.password || (prevMatch && prevMatch.password) || "",
       username: account.username,
       fullName: account.fullName || account.username,
     },
@@ -960,10 +964,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                           key={item.username}
                           type="button"
                           onClick={() => {
-                            clearAlerts();
-                            setUsername(item.identifier);
-                            setPassword(item.password);
-                          }}
+    clearAlerts();
+    setUsername(item.identifier || item.username);
+    setPassword(item.password || "");
+  }}
                           style={{
                             padding: "5px 10px",
                             borderRadius: "8px",
