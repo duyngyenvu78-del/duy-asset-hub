@@ -494,7 +494,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       return;
     }
 
-    const updatedRemembered = saveRememberedCredential(username, matched, rememberMe);
+    const updatedRemembered = saveRememberedCredential(username, { ...matched, password: pw || matched.password || "" }, rememberMe);
     setRememberedList(updatedRemembered);
     enterWorkspaceImmediately(matched);
   };
