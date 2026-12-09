@@ -48,6 +48,27 @@ const DEPT_CONFIG: Record<string, { defaultRole: string; positions: string[] }> 
   },
 };
 
+function getAccountBadgeInfo(acc: any): { code: string; bg: string; border: string; color: string } {
+  if (acc.role === "admin") {
+    return { code: "ADMIN", bg: "rgba(16, 185, 129, 0.14)", border: "1px solid rgba(16, 185, 129, 0.4)", color: "#34d399" };
+  }
+  const f = (acc.functionalRole || "").toLowerCase();
+  if (f.includes("tài sản")) {
+    return { code: "TÀI SẢN", bg: "rgba(59, 130, 246, 0.14)", border: "1px solid rgba(59, 130, 246, 0.45)", color: "#60a5fa" };
+  }
+  if (f.includes("cấp phát") || f.includes("thu hồi")) {
+    return { code: "CẤP PHÁT", bg: "rgba(168, 85, 247, 0.14)", border: "1px solid rgba(168, 85, 247, 0.45)", color: "#c084fc" };
+  }
+  if (f.includes("bảo trì")) {
+    return { code: "BẢO TRÌ", bg: "rgba(245, 158, 11, 0.14)", border: "1px solid rgba(245, 158, 11, 0.45)", color: "#fbbf24" };
+  }
+  if (f.includes("báo cáo") || f.includes("nhật ký")) {
+    return { code: "BÁO CÁO", bg: "rgba(236, 72, 153, 0.14)", border: "1px solid rgba(236, 72, 153, 0.45)", color: "#f472b6" };
+  }
+  return { code: "KIỂM KÊ", bg: "rgba(56, 189, 248, 0.14)", border: "1px solid rgba(56, 189, 248, 0.45)", color: "#38bdf8" };
+}
+
+
 
 const DEPT_POSITIONS_MAP: Record<string, string[]> = {
   "Phòng Kỹ thuật A2": ["Kỹ thuật viên thiết bị", "Chuyên viên phần cứng", "Nhân viên vận hành kỹ thuật"],
@@ -3456,19 +3477,25 @@ export function App() {
                           </div>
 
                           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                            {(() => {
+                          const b = getAccountBadgeInfo(acc);
+                          return (
                             <span
                               style={{
-                                padding: "4px 10px",
+                                padding: "4px 11px",
                                 borderRadius: "999px",
-                                background: acc.role === "admin" ? "rgba(16, 185, 129, 0.14)" : "rgba(56, 189, 248, 0.14)",
-                                border: acc.role === "admin" ? "1px solid rgba(16, 185, 129, 0.4)" : "1px solid rgba(56, 189, 248, 0.4)",
-                                color: acc.role === "admin" ? "#34d399" : "#38bdf8",
+                                background: b.bg,
+                                border: b.border,
+                                color: b.color,
                                 fontWeight: 800,
-                                fontSize: "0.78rem",
+                                fontSize: "0.76rem",
+                                whiteSpace: "nowrap",
                               }}
                             >
-                              {acc.role.toUpperCase()}
+                              {b.code}
                             </span>
+                          );
+                        })()}
 
                             
                           </div>
