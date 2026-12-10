@@ -1411,7 +1411,15 @@ export function App() {
                     >
                       {showAssetForm && !editingId ? "Thu gọn" : "+ Thêm sản phẩm"}
                     </button>
+
                   )}
+              <button type="button" style={ghostBtn} onClick={handleExportInventoryCsv}>
+                Xuất kiểm kê CSV
+              </button>
+              <label style={{ ...ghostBtn, cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
+                Nhập kiểm kê CSV
+                <input type="file" accept=".csv,text/csv" onChange={handleImportInventoryCsv} style={{ display: "none" }} />
+              </label>
                 </div>
               </div>
 
