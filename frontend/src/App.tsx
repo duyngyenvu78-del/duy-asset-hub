@@ -1821,6 +1821,7 @@ export function App() {
                 </div>
 
                 <div style={{ display: "flex", gap: "10px", marginTop: "4px", flexWrap: "wrap" }}>
+                  <input style={{ ...inputModern, maxWidth: "280px" }} value={handoverNote} onChange={(e) => setHandoverNote(e.target.value)} placeholder="Ghi chú bàn giao / hạn mượn-trả..." />
                   <button type="button" onClick={() => handleHandoverAction("assign")} style={primaryBtn}>
                     Cấp phát tài sản
                   </button>
