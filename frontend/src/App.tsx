@@ -1,3 +1,4 @@
+import { EnterpriseReadinessPanel } from "./components/EnterpriseReadinessPanel";
 import { CustomerSupportAi } from "./components/CustomerSupportAi";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AuthScreen } from "./components/AuthScreen";
@@ -3578,6 +3579,7 @@ export function App() {
         )}
       </div>
           <CustomerSupportAi />
+          <EnterpriseReadinessPanel />
     </div>
   );
 }
