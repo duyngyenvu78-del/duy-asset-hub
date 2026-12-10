@@ -97,6 +97,9 @@ export interface AssetRow {
   depreciated2026: number;
   checked: boolean;
   note?: string;
+  specs?: string;
+  invoiceNo?: string;
+  warrantyUntil?: string;
 }
 
 export interface ScannedItem {
@@ -587,6 +590,9 @@ export function App() {
   const [lifeYears, setLifeYears] = useState("4");
   const [location, setLocation] = useState("Kho B1");
   const [holder, setHolder] = useState("Nguyễn Vũ Duy");
+  const [specs, setSpecs] = useState("");
+  const [invoiceNo, setInvoiceNo] = useState("");
+  const [warrantyUntil, setWarrantyUntil] = useState("");
   const [staffUnitLookup, setStaffUnitLookup] = useState("");
 
   // Tìm kiếm & lọc tab Tài sản
@@ -782,6 +788,9 @@ export function App() {
     setLifeYears("4");
     setLocation("Kho B1");
     setHolder("Nguyễn Vũ Duy");
+    setSpecs("");
+    setInvoiceNo("");
+    setWarrantyUntil("");
   };
 
   const handleSaveAsset = (e: React.FormEvent) => {
@@ -809,6 +818,9 @@ export function App() {
             purchaseYear: yr,
             lifeYears: life,
             location: location.trim() || "Kho B1",
+      specs: specs.trim() || undefined,
+      invoiceNo: invoiceNo.trim() || undefined,
+      warrantyUntil: warrantyUntil.trim() || undefined,
             holder: holder.trim() || "Chưa bàn giao",
             depreciated2026: calcEstimatedDep(price, qty, yr, life),
           };
@@ -829,6 +841,9 @@ export function App() {
       lifeYears: life,
       status,
       location: location.trim() || "Kho B1",
+      specs: specs.trim() || undefined,
+      invoiceNo: invoiceNo.trim() || undefined,
+      warrantyUntil: warrantyUntil.trim() || undefined,
       holder: holder.trim() || "Chưa bàn giao",
       quantity: qty,
       unitPrice: price,
