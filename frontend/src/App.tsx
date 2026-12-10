@@ -926,6 +926,79 @@ export function App() {
     }
   };
 
+  const handleExportInventoryCsv = () => {
+    const headers = ["id", "code", "name", "category", "purchaseYear", "lifeYears", "status", "location"];
+    const lines = [
+      headers.join(","),
+      ...assets.map((a) =>
+        [a.id, a.code, a.name, a.category, a.purchaseYear, a.lifeYears, a.status, a.location]
+          .map((v) => '"' + String(v ?? "").replace(/"/g, '""') + '"')
+          .join(",")
+      )
+    ];
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "kiem-ke-tai-san.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportInventoryCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = String(reader.result || "").replace(/^\uFEFF/, "");
+      const rows = raw.split(/\r?\n/).filter((r) => r.trim().length > 0);
+      if (rows.length <= 1) return;
+      const splitLine = (line: string) => {
+        const out: string[] = [];
+        let cur = "";
+        let q = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (q && line[i + 1] === '"') { cur += '"'; i++; }
+            else q = !q;
+          } else if (ch === "," && !q) {
+            out.push(cur.trim());
+            cur = "";
+          } else cur += ch;
+        }
+        out.push(cur.trim());
+        return out;
+      };
+      const mapByKey = new Map<string, { status?: AssetStatus; location?: string }>();
+      for (let i = 1; i < rows.length; i++) {
+        const c = splitLine(rows[i]);
+        const key = (c[1] || c[0] || "").toLowerCase();
+        if (!key) continue;
+        const stRaw = c[6];
+        const statusVal: AssetStatus | undefined =
+          stRaw === "Đang sử dụng" || stRaw === "Trong kho" || stRaw === "Bảo trì" ? stRaw : undefined;
+        mapByKey.set(key, {
+          status: statusVal,
+          location: c[7] ? c[7] : undefined
+        });
+      }
+      setAssets((prev) =>
+        prev.map((item) => {
+          const hit = mapByKey.get(item.code.toLowerCase()) || mapByKey.get(String(item.id).toLowerCase());
+          if (!hit) return item;
+          return {
+            ...item,
+            status: hit.status ?? item.status,
+            location: hit.location ?? item.location
+          };
+        })
+      );
+      e.target.value = "";
+    };
+    reader.readAsText(file, "utf-8");
+  };
+
   const filteredAssets = useMemo(() => {
     const q = searchAsset.trim().toLowerCase();
     return assets.filter((r) => {
