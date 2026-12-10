@@ -601,6 +601,7 @@ export function App() {
 
   // Tab Cấp phát & Thu hồi
   const [handoverAssetId, setHandoverAssetId] = useState<string>("3");
+  const [handoverNote, setHandoverNote] = useState<string>("");
   const [maintSearch, setMaintSearch] = useState("");
   const [maintFilter, setMaintFilter] = useState<"ALL" | "MAINT" | "READY">("ALL");
   const [maintSelectedId, setMaintSelectedId] = useState<string>("4");
