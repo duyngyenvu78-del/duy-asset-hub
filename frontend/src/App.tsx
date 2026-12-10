@@ -587,6 +587,7 @@ export function App() {
   const [lifeYears, setLifeYears] = useState("4");
   const [location, setLocation] = useState("Kho B1");
   const [holder, setHolder] = useState("Nguyễn Vũ Duy");
+  const [staffUnitLookup, setStaffUnitLookup] = useState("");
 
   // Tìm kiếm & lọc tab Tài sản
   const [searchAsset, setSearchAsset] = useState("");
