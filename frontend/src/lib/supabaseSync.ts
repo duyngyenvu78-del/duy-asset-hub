@@ -85,7 +85,13 @@ export async function initCloudSync(): Promise<void> {
       for (const row of data) {
         if (row?.key && isSharedDataKey(row.key)) {
           remoteKeys.add(row.key);
-          origSetItem(row.key, JSON.stringify(row.data));
+          window.clearTimeout(pushTimers.get(row.key));
+          const next = JSON.stringify(row.data);
+          if (window.localStorage.getItem(row.key) !== next) {
+            origSetItem(row.key, next);
+            // Báo giao diện nạp lại nếu dữ liệu về sau khi đã vẽ.
+            window.dispatchEvent(new StorageEvent("storage", { key: row.key, newValue: next }));
+          }
         }
       }
       isApplyingRemote = false;

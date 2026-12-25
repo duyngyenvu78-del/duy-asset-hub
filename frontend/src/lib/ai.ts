@@ -15,10 +15,17 @@ export type AiMessage = { role: "user" | "assistant"; content: string };
 const CONFIG_KEY = "duy_asset_hub_ai_local_token_cfg"; // chứa "token" để không bị đồng bộ cloud
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
+/** Bóc URL khỏi định dạng Markdown `[...](url)`, `<url>` hoặc ngoặc/nháy thừa. */
+export function cleanUrl(raw: string): string {
+  const s = String(raw ?? "").trim();
+  const md = s.match(/\[[^\]]*\]\(\s*([^)\s]+)\s*\)/);
+  return (md ? md[1] : s).replace(/^[\s<\["'(]+|[\s>\]"')]+$/g, "");
+}
+
 export function loadAiConfig(): AiConfig {
   const base: AiConfig = {
     provider: "cloud",
-    endpoint: env.VITE_AI_ENDPOINT || "",
+    endpoint: cleanUrl(env.VITE_AI_ENDPOINT || ""),
     url: env.VITE_OLLAMA_URL || "",
     model: env.VITE_OLLAMA_MODEL || "",
   };
@@ -31,8 +38,8 @@ export function loadAiConfig(): AiConfig {
       ...base,
       ...saved,
       provider: saved.provider === "ollama" ? "ollama" : "cloud",
-      endpoint: saved.endpoint || base.endpoint,
-      url: saved.url || base.url,
+      endpoint: cleanUrl(saved.endpoint || base.endpoint),
+      url: cleanUrl(saved.url || base.url),
     };
   } catch {
     return base;
@@ -45,7 +52,7 @@ export function saveAiConfig(cfg: AiConfig): void {
   } catch {}
 }
 
-const trimUrl = (url: string) => url.trim().replace(/\/+$/, "");
+const trimUrl = (url: string) => cleanUrl(url).replace(/\/+$/, "");
 
 /** URL của nguồn đang chọn; rỗng nghĩa là chưa cấu hình. */
 export const aiUrl = (cfg: AiConfig) => (cfg.provider === "cloud" ? cfg.endpoint : cfg.url).trim();
