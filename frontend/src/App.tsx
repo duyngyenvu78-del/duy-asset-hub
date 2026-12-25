@@ -72,16 +72,6 @@ function getAccountBadgeInfo(acc: any): { code: string; bg: string; border: stri
 
 
 
-const DEPT_POSITIONS_MAP: Record<string, string[]> = {
-  "Phòng Kỹ thuật A2": ["Kỹ thuật viên thiết bị", "Chuyên viên phần cứng", "Nhân viên vận hành kỹ thuật"],
-  "Văn phòng chính": ["Nhân viên văn phòng", "Chuyên viên hành chính tổng hợp", "Trợ lý văn phòng"],
-  "Phòng Hành chính - Nhân sự": ["Chuyên viên nhân sự", "Nhân viên hành chính", "Chuyên viên đào tạo & chế độ"],
-  "Phòng Kế toán - Tài chính": ["Kế toán viên tài sản", "Kế toán tổng hợp", "Chuyên viên kiểm soát chi phí"],
-  "Phòng Kinh doanh": ["Chuyên viên kinh doanh", "Nhân viên chăm sóc khách hàng", "Chuyên viên phát triển thị trường"],
-  "Kho B1": ["Thủ kho thiết bị", "Nhân viên điều phối kho", "Nhân viên kiểm kê kho"],
-};
-
-
 export interface AssetRow {
   id: string;
   code: string;
@@ -100,6 +90,8 @@ export interface AssetRow {
   specs?: string;
   invoiceNo?: string;
   warrantyUntil?: string;
+  dueDate?: string;
+  loanNote?: string;
 }
 
 export interface ScannedItem {
@@ -282,6 +274,15 @@ function toIsoDate(raw: string): string | undefined {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : undefined;
+}
+
+function logTime(): string {
+  return new Date().toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+// Quá hạn trả khi đã qua hết ngày hẹn.
+function isOverdue(due?: string): boolean {
+  return !!due && new Date(`${due}T23:59:59`).getTime() < Date.now();
 }
 
 function calcEstimatedDep(unitPrice: number, quantity: number, purchaseYear: number, lifeYears: number): number {
@@ -513,8 +514,7 @@ async function decodeQrOrBarcodeFromCanvas(canvas: HTMLCanvasElement): Promise<s
     if (!ctx || canvas.width === 0 || canvas.height === 0) return null;
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-    const jsQrMod = await import("https://esm.sh/jsqr@1.4.0");
-    const jsQR = jsQrMod.default || (jsQrMod as unknown as (d: Uint8ClampedArray, w: number, h: number, opts?: { inversionAttempts?: string }) => { data?: string } | null);
+    const jsQR = (await import("jsqr")).default;
     if (typeof jsQR === "function") {
       const res = jsQR(imgData.data, imgData.width, imgData.height, {
         inversionAttempts: "attemptBoth",
@@ -524,7 +524,7 @@ async function decodeQrOrBarcodeFromCanvas(canvas: HTMLCanvasElement): Promise<s
       }
     }
   } catch {
-    // Bỏ qua nếu offline không tải được esm.sh
+    // Bỏ qua nếu không tải được bộ giải mã
   }
 
   return null;
@@ -595,7 +595,7 @@ export function App() {
   const [newAccPass, setNewAccPass] = useState("");
   const [newAccPosition, setNewAccPosition] = useState("Kỹ thuật viên thiết bị");
   const [newAccFuncRole, setNewAccFuncRole] = useState("Nhân viên Bảo trì thiết bị");
-  const [newAccRole, setNewAccRole] = useState<"admin" | "staff">("staff");
+  const [newAccRole] = useState<"admin" | "staff">("staff");
 
   // Form thêm / sửa sản phẩm (đóng mở gọn gàng)
   const [showAssetForm, setShowAssetForm] = useState<boolean>(false);
@@ -613,7 +613,6 @@ export function App() {
   const [specs, setSpecs] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [warrantyUntil, setWarrantyUntil] = useState("");
-  const [staffUnitLookup, setStaffUnitLookup] = useState("");
 
   // Tìm kiếm & lọc tab Tài sản
   const [searchAsset, setSearchAsset] = useState("");
@@ -622,6 +621,7 @@ export function App() {
   // Tab Cấp phát & Thu hồi
   const [handoverAssetId, setHandoverAssetId] = useState<string>("3");
   const [handoverNote, setHandoverNote] = useState<string>("");
+  const [handoverDue, setHandoverDue] = useState<string>("");
   const [maintSearch, setMaintSearch] = useState("");
   const [maintFilter, setMaintFilter] = useState<"ALL" | "MAINT" | "READY">("ALL");
   const [maintSelectedId, setMaintSelectedId] = useState<string>("4");
@@ -745,7 +745,7 @@ export function App() {
 
   const addLog = (action: string, detail: string) => {
     const actor = user ? `${user.fullName} • ${user.username}` : "Admin • admin";
-    const time = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    const time = logTime();
     setLogs((prev) => [{ id: `lg-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, time, actor, action, detail }, ...prev]);
   };
 
@@ -908,7 +908,10 @@ export function App() {
     if (!isAdmin) return;
     const target = assets.find((r) => r.id === handoverAssetId) || assets[0];
     if (!target) return;
-    const noteText = handoverNote.trim() ? ` • Ghi chú: ${handoverNote.trim()}` : "";
+    const loanNote = handoverNote.trim() || undefined;
+    const dueDate = handoverDue || undefined;
+    const noteText =
+      (mode === "assign" && dueDate ? ` • Hạn trả: ${dueDate}` : "") + (loanNote ? ` • Ghi chú: ${loanNote}` : "");
 
     if (mode === "assign") {
       const nextHolder = handoverHolder.trim() || "Nguyễn Vũ Duy";
@@ -921,7 +924,7 @@ export function App() {
         return;
       setAssets((prev) =>
         prev.map((r) =>
-          r.id === target.id ? { ...r, holder: nextHolder, location: nextDept, status: "Đang sử dụng" } : r
+          r.id === target.id ? { ...r, holder: nextHolder, location: nextDept, status: "Đang sử dụng", loanNote, dueDate } : r
         )
       );
       addLog("Cấp phát", `Cấp phát ${target.code} — ${target.name} cho ${nextHolder} (${nextDept})${noteText}`);
@@ -929,12 +932,13 @@ export function App() {
       if (!window.confirm(`Thu hồi ${target.code} — ${target.name} từ ${target.holder} về Kho B1?`)) return;
       setAssets((prev) =>
         prev.map((r) =>
-          r.id === target.id ? { ...r, holder: "Chưa bàn giao", location: "Kho B1", status: "Trong kho" } : r
+          r.id === target.id ? { ...r, holder: "Chưa bàn giao", location: "Kho B1", status: "Trong kho", loanNote: undefined, dueDate: undefined } : r
         )
       );
       addLog("Thu hồi", `Thu hồi ${target.code} — ${target.name} về Kho B1${noteText}`);
     }
     setHandoverNote("");
+    setHandoverDue("");
   };
 
   const toggleAssetChecked = (id: string) => {
@@ -976,7 +980,7 @@ export function App() {
   };
 
   const handleExportInventoryCsv = () => {
-    const headers = ["id", "code", "name", "category", "purchaseYear", "lifeYears", "status", "location", "holder", "quantity", "unitPrice", "specs", "invoiceNo", "warrantyUntil"] as const;
+    const headers = ["id", "code", "name", "category", "purchaseYear", "lifeYears", "status", "location", "holder", "quantity", "unitPrice", "specs", "invoiceNo", "warrantyUntil", "dueDate", "loanNote"] as const;
     const lines = [
       headers.join(","),
       ...assets.map((a) =>
@@ -1033,11 +1037,13 @@ export function App() {
         const patch: Partial<AssetRow> = {};
         const st = get("status");
         if (st === "Đang sử dụng" || st === "Trong kho" || st === "Bảo trì") patch.status = st;
-        for (const f of ["location", "holder", "specs", "invoiceNo"] as const) {
+        for (const f of ["location", "holder", "specs", "invoiceNo", "loanNote"] as const) {
           if (get(f)) patch[f] = get(f);
         }
         const until = toIsoDate(get("warrantyUntil"));
         if (until) patch.warrantyUntil = until;
+        const due = toIsoDate(get("dueDate"));
+        if (due) patch.dueDate = due;
         mapByKey.set(key, patch);
       }
       const findHit = (item: AssetRow) => mapByKey.get(item.code.toLowerCase()) || mapByKey.get(String(item.id).toLowerCase());
@@ -1089,20 +1095,21 @@ export function App() {
         `nguyên giá ${fmtVnd(rowTotal(r))}`, `còn lại ${fmtVnd(rowRemaining(r))}`, `mua ${r.purchaseYear}, khấu hao ${r.lifeYears} năm`,
         r.warrantyUntil ? `BH đến ${r.warrantyUntil}${w === "expired" ? " (HẾT HẠN)" : w === "soon" ? " (SẮP HẾT)" : ""}` : "chưa có hạn BH",
         r.checked ? "đã kiểm kê" : "chưa kiểm kê",
-        r.note ? `ghi chú: ${r.note}` : "",
+        r.dueDate ? `hạn trả ${r.dueDate}${isOverdue(r.dueDate) ? " (QUÁ HẠN)" : ""}` : "",
+        r.note ? `ghi chú: ${r.note.slice(0, 80)}` : "",
       ].filter(Boolean).join(" | ");
     };
     const list = (rows: AssetRow[], max: number) =>
       rows.slice(0, max).map(line).join("\n") + (rows.length > max ? `\n(còn ${rows.length - max} mã không liệt kê)` : "") || "(không có)";
 
     return [
-      `Hôm nay: ${new Date().toLocaleDateString("vi-VN")}. Người hỏi có quyền: ${user.role}.`,
+      `Hôm nay: ${new Date().toLocaleDateString("vi-VN")}. Người hỏi có quyền: ${user.role}. Tab đang mở: ${navItems.find((n) => n.key === tab)?.label}.`,
       `KPI: ${summary.totalCodes} mã, ${summary.totalQty} thiết bị; đang dùng ${summary.activeCount}, trong kho ${summary.stockCount}, bảo trì ${summary.maintCount}; kiểm kê ${summary.checkedCount}/${summary.totalCodes}; nguyên giá ${fmtVnd(summary.totalBuy)}, đã khấu hao ${fmtVnd(summary.totalDep)}, còn lại ${fmtVnd(summary.totalRem)}.`,
-      `Cảnh báo bảo hành:\n${list(assets.filter((r) => warrantyState(r.warrantyUntil)), 15)}`,
-      `Đang bảo trì:\n${list(assets.filter((r) => r.status === "Bảo trì"), 15)}`,
-      `Danh mục theo bộ lọc hiện tại (từ khóa "${searchAsset}", trạng thái ${filterStatus}):\n${list(filteredAssets, 30)}`,
-      `Lịch sử gần đây:\n${logs.slice(0, 12).map((l) => `${l.time} [${l.action}] ${l.detail}`).join("\n")}`,
-    ].join("\n\n");
+      `Cảnh báo bảo hành:\n${list(assets.filter((r) => warrantyState(r.warrantyUntil)), 8)}`,
+      `Đang bảo trì:\n${list(assets.filter((r) => r.status === "Bảo trì"), 8)}`,
+      `Danh mục theo bộ lọc hiện tại (từ khóa "${searchAsset}", trạng thái ${filterStatus}):\n${list(filteredAssets, 12)}`,
+      `Lịch sử gần đây:\n${logs.slice(0, 6).map((l) => `${l.time} [${l.action}] ${l.detail}`).join("\n")}`,
+    ].join("\n\n").slice(0, 8000);
   };
 
   const glassCard: React.CSSProperties = {
@@ -1936,14 +1943,17 @@ export function App() {
                 </div>
 
                 <div style={{ display: "flex", gap: "10px", marginTop: "4px", flexWrap: "wrap" }}>
-                  <input style={{ ...inputModern, maxWidth: "280px" }} value={handoverNote} onChange={(e) => setHandoverNote(e.target.value)} placeholder="Ghi chú bàn giao / hạn mượn-trả..." />
-                  <button type="button" onClick={() => handleHandoverAction("assign")} style={primaryBtn}>
+                  <input style={{ ...inputModern, maxWidth: "280px" }} value={handoverNote} onChange={(e) => setHandoverNote(e.target.value)} placeholder="Ghi chú bàn giao / mượn-trả..." />
+                  <input type="date" aria-label="Hạn trả" title="Hạn trả (nếu cho mượn)" style={{ ...inputModern, width: "170px", colorScheme: "dark" }} value={handoverDue} onChange={(e) => setHandoverDue(e.target.value)} />
+                  <button type="button" disabled={!isAdmin} title={isAdmin ? undefined : "Chỉ ADMIN"} onClick={() => handleHandoverAction("assign")} style={{ ...primaryBtn, opacity: isAdmin ? 1 : 0.5 }}>
                     Cấp phát tài sản
                   </button>
                   <button
                     type="button"
                     onClick={() => handleHandoverAction("recall")}
+                    disabled={!isAdmin}
                     style={{
+                      opacity: isAdmin ? 1 : 0.5,
                       padding: "10px 16px",
                       borderRadius: "10px",
                       background: "rgba(245, 158, 11, 0.2)",
@@ -2003,6 +2013,10 @@ export function App() {
                             </div>
                             <div style={{ fontSize: "0.82rem", color: "#94a3b8", marginTop: "5px" }}>
                               Đang giữ: <strong style={{ color: "#e2e8f0" }}>{r.holder}</strong> • {r.location} • SL: {r.quantity}
+                              {r.dueDate && (
+                                <span style={{ color: isOverdue(r.dueDate) ? "#fca5a5" : "#fcd34d" }}> • Hạn trả {r.dueDate}{isOverdue(r.dueDate) ? " (QUÁ HẠN)" : ""}</span>
+                              )}
+                              {r.loanNote && <span> • {r.loanNote}</span>}
                             </div>
                           </div>
 
@@ -2845,7 +2859,7 @@ export function App() {
                               padding: "6px 11px",
                               fontSize: "0.78rem",
                               background: pieMode === "category" ? "rgba(37, 99, 235, 0.32)" : ghostBtn.background,
-                              borderColor: pieMode === "category" ? "rgba(96, 165, 250, 0.65)" : ghostBtn.border,
+                              borderColor: pieMode === "category" ? "rgba(96, 165, 250, 0.65)" : "rgba(100, 116, 139, 0.45)",
                             }}
                           >
                             Theo danh mục
@@ -2858,7 +2872,7 @@ export function App() {
                               padding: "6px 11px",
                               fontSize: "0.78rem",
                               background: pieMode === "status" ? "rgba(37, 99, 235, 0.32)" : ghostBtn.background,
-                              borderColor: pieMode === "status" ? "rgba(96, 165, 250, 0.65)" : ghostBtn.border,
+                              borderColor: pieMode === "status" ? "rgba(96, 165, 250, 0.65)" : "rgba(100, 116, 139, 0.45)",
                             }}
                           >
                             Theo trạng thái
@@ -3228,7 +3242,7 @@ export function App() {
                             setLogs([
                               {
                                 id: `lg-${Date.now()}`,
-                                time: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
+                                time: logTime(),
                                 actor: user ? `${user.fullName} • ${user.username}` : "Admin • admin",
                                 action: "Nhật ký",
                                 detail: "Đã làm mới lịch sử nhật ký hệ thống",
@@ -3794,7 +3808,7 @@ export function App() {
         )}
       </div>
           <CustomerSupportAi getContext={buildAiContext} />
-          <EnterpriseReadinessPanel />
+          <EnterpriseReadinessPanel isAdmin={isAdmin} />
     </div>
   );
 }

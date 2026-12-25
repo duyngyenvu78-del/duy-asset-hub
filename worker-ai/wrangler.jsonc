@@ -1,0 +1,15 @@
+{
+  "name": "duy-asset-hub-ai",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" },
+  "ratelimits": [
+    { "name": "CHAT_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ],
+  "vars": {
+    // Gói trả phí có thể đổi sang "@cf/zai-org/glm-5.3".
+    "MODEL": "@cf/openai/gpt-oss-120b",
+    // Thay bằng đúng domain Vercel của bạn (phân cách bằng dấu phẩy, không có "/" cuối).
+    "ALLOWED_ORIGINS": "https://duy-asset-hub.vercel.app,http://localhost:5173"
+  }
+}

@@ -245,7 +245,7 @@ export const UniversalCodeScanner: React.FC<UniversalCodeScannerProps> = ({
       // 2. Giải mã QR & mã vạch bằng ZXing
       try {
         if (zxingRef.current) {
-          const zRes = await zxingRef.current.decodeFromCanvas(working);
+          const zRes = await (zxingRef.current as any).decodeFromCanvas(working);
           if (zRes && zRes.getText()) {
             return {
               text: String(zRes.getText()).trim(),

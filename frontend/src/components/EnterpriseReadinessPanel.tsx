@@ -59,7 +59,7 @@ function parseCsvLine(line: string): string[] {
   return result;
 }
 
-export const EnterpriseReadinessPanel: React.FC = () => {
+export const EnterpriseReadinessPanel: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
   const [expanded, setExpanded] = useState(false);
   const [staffQuery, setStaffQuery] = useState("");
   const [selectedStaff, setSelectedStaff] = useState<StaffUnitRecord>(SAMPLE_STAFF[0]);
@@ -137,6 +137,15 @@ export const EnterpriseReadinessPanel: React.FC = () => {
       auditStatus: "Chưa kiểm kê"
     };
 
+    if (!isAdmin) {
+      setStatusMsg("Chỉ ADMIN được lưu hồ sơ.");
+      return;
+    }
+    if (
+      records.some((r) => r.assetCode.toLowerCase() === codeClean.toLowerCase()) &&
+      !window.confirm(`Ghi đè hồ sơ đã có của ${codeClean}?`)
+    )
+      return;
     setRecords((prev) => {
       const exists = prev.some((r) => r.assetCode.toLowerCase() === codeClean.toLowerCase());
       return exists
@@ -190,10 +199,12 @@ export const EnterpriseReadinessPanel: React.FC = () => {
   };
 
   const handleImportAuditCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file || !isAdmin) return;
     const reader = new FileReader();
     reader.onload = () => {
+      input.value = "";
       const raw = String(reader.result || "").replace(/^\uFEFF/, "");
       const rows = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
       if (rows.length <= 1) return;
@@ -220,6 +231,7 @@ export const EnterpriseReadinessPanel: React.FC = () => {
         });
       }
 
+      if (!window.confirm(`Nhập ${importedMap.size} hồ sơ từ "${file.name}"? Hồ sơ trùng mã sẽ bị ghi đè.`)) return;
       setRecords((prev) => {
         const updated = prev.map((item) => {
           const hit = importedMap.get(item.assetCode.toLowerCase());
@@ -242,7 +254,6 @@ export const EnterpriseReadinessPanel: React.FC = () => {
         return [...extras, ...updated];
       });
       setStatusMsg('Đã import kết quả kiểm kê từ "' + file.name + '".');
-      e.target.value = "";
     };
     reader.readAsText(file, "utf-8");
   };

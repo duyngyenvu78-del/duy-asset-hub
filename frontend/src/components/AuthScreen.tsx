@@ -73,20 +73,6 @@ function persistCurrentUser(acc: SavedAccount): void {
   window.dispatchEvent(new CustomEvent("duy-asset-hub-auth-changed", { detail: acc }));
 }
 
-interface Star3D {
-  x: number;
-  y: number;
-  z: number;
-  speedZ: number;
-  size: number;
-  phase: number;
-  twinkleRate: number;
-  driftX: number;
-  driftY: number;
-  driftFreq: number;
-  tint: string;
-}
-
 function OrbitAndApproachingStars3D() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 

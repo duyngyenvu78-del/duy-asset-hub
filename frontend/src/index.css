@@ -980,3 +980,27 @@ tbody tr:hover {
   letter-spacing: -0.02em !important;
   background: transparent !important;
 }
+
+/* Khung trợ lý AI: thoát khỏi quy tắc nút/ô nhập toàn cục để vùng tin nhắn đủ rộng. */
+#root .duy-ai-drawer button {
+  min-height: 32px !important;
+  padding: 5px 10px !important;
+  font-size: 0.76rem !important;
+}
+
+#root .duy-ai-drawer input:not([type="checkbox"]),
+#root .duy-ai-drawer select {
+  min-height: 36px !important;
+  padding: 6px 10px !important;
+  font-size: 0.8rem !important;
+}
+
+#root .duy-ai-drawer form {
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  border: 0 !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  flex-shrink: 0;
+}
