@@ -10,6 +10,6 @@
     // Gói trả phí có thể đổi sang "@cf/zai-org/glm-5.3".
     "MODEL": "@cf/openai/gpt-oss-120b",
     // Thay bằng đúng domain Vercel của bạn (phân cách bằng dấu phẩy, không có "/" cuối).
-    "ALLOWED_ORIGINS": "https://duy-asset-hub.vercel.app,http://localhost:5173"
+    "ALLOWED_ORIGINS": "https://duy-asset-hub.vercel.app,https://duy-asset-hub-app.vercel.app,https://duy-asset-hub-6t9d1wzsl-duy-asset-hub.vercel.app,http://localhost:5173"
   }
 }
