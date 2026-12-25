@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { askOllama, loadOllamaConfig, saveOllamaConfig, type OllamaConfig } from "../lib/ollama";
 
 interface ChatMessage {
   id: string;
@@ -59,7 +60,7 @@ const APP_KNOWLEDGE_BASE: { keywords: string[]; answer: string }[] = [
     answer:
       "Tại phân hệ Báo cáo & Nhật ký:\n" +
       "• Xem tổng hợp số lượng, cơ cấu và giá trị tài sản qua biểu đồ trực quan.\n" +
-      "• Hỗ trợ xuất báo cáo PDF và CSV phục vụ đối soát.\n" +
+      "• Hỗ trợ xuất báo cáo CSV phục vụ đối soát.\n" +
       "• Tab Nhật ký lưu vết toàn bộ thao tác (ai thực hiện, thời gian, nội dung thay đổi) để đảm bảo minh bạch."
   },
   {
@@ -106,7 +107,7 @@ function generateSupportReply(rawInput: string): string {
   if (!isRelevant) {
     return (
       "Xin lỗi, tôi là trợ lý chuyên trách của Duy Asset Hub nên không trả lời các câu hỏi ngoài phạm vi hệ thống.\n\n" +
-      "Bạn vui lòng đặt câu hỏi liên quan đến web app như: quản lý tài sản, cấp phát/thu hồi, bảo trì thiết bị, quét mã QR/Barcode & kiểm kê, xuất báo cáo PDF/CSV, hoặc quản lý tài khoản & phân quyền."
+      "Bạn vui lòng đặt câu hỏi liên quan đến web app như: quản lý tài sản, cấp phát/thu hồi, bảo trì thiết bị, quét mã QR/Barcode & kiểm kê, xuất báo cáo CSV, hoặc quản lý tài khoản & phân quyền."
     );
   }
 
@@ -307,9 +308,19 @@ export const CustomerSupportAi: React.FC = () => {
     setDragging(true);
   };
 
-  const handleSend = (preset?: string) => {
+  const [cfg, setCfg] = useState<OllamaConfig>(loadOllamaConfig);
+  const [showCfg, setShowCfg] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const updateCfg = (patch: Partial<OllamaConfig>) => {
+    const next = { ...cfg, ...patch };
+    setCfg(next);
+    saveOllamaConfig(next);
+  };
+
+  const handleSend = async (preset?: string) => {
     const content = (preset ?? input).trim();
-    if (!content) return;
+    if (!content || busy) return;
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -317,15 +328,36 @@ export const CustomerSupportAi: React.FC = () => {
       text: content,
       time: nowTime()
     };
-    const aiMsg: ChatMessage = {
-      id: `a-${Date.now() + 1}`,
-      sender: "ai",
-      text: generateSupportReply(content),
-      time: nowTime()
-    };
-
-    setMessages((prev) => [...prev, userMsg, aiMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     if (!preset) setInput("");
+    setBusy(true);
+
+    let reply: string;
+    if (!cfg.enabled) {
+      reply = `[Ollama đang tắt — trả lời có sẵn]\n${generateSupportReply(content)}`;
+    } else {
+      try {
+        reply = await askOllama(cfg, [
+          {
+            role: "system",
+            content:
+              "Bạn là trợ lý của Duy Asset Hub. Trả lời ngắn gọn bằng tiếng Việt, chỉ về hệ thống này; từ chối câu hỏi ngoài phạm vi. Không bịa tính năng (chỉ xuất CSV, không có PDF).\n" +
+              APP_KNOWLEDGE_BASE.map((k) => k.answer).join("\n"),
+          },
+          ...messages
+            .filter((m) => m.id !== "welcome")
+            .slice(-6)
+            .map((m) => ({ role: m.sender === "user" ? ("user" as const) : ("assistant" as const), content: m.text })),
+          { role: "user", content },
+        ]);
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : "không rõ";
+        reply = `[Không gọi được Ollama: ${reason} — trả lời có sẵn]\n${generateSupportReply(content)}`;
+      }
+    }
+
+    setMessages((prev) => [...prev, { id: `a-${Date.now()}`, sender: "ai", text: reply, time: nowTime() }]);
+    setBusy(false);
   };
 
   const panelRight = Math.min(Math.max(16, pos.right), Math.max(16, window.innerWidth - 396));
@@ -445,6 +477,22 @@ export const CustomerSupportAi: React.FC = () => {
               )}
               <button
                 type="button"
+                onClick={() => setShowCfg((v) => !v)}
+                style={{
+                  background: "rgba(30, 41, 59, 0.7)",
+                  border: "1px solid rgba(148, 163, 184, 0.25)",
+                  borderRadius: "8px",
+                  color: cfg.enabled ? "#bae6fd" : "#fcd34d",
+                  fontSize: "0.7rem",
+                  cursor: "pointer",
+                  padding: "5px 8px",
+                  whiteSpace: "nowrap"
+                }}
+              >
+                {cfg.enabled ? "Ollama: bật" : "Ollama: tắt"}
+              </button>
+              <button
+                type="button"
                 onClick={() => setOpen(false)}
                 style={{
                   background: "rgba(30, 41, 59, 0.7)",
@@ -461,6 +509,30 @@ export const CustomerSupportAi: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {showCfg && (
+            <div style={{ padding: "8px 12px", display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.75rem", color: "#cbd5e1", borderBottom: "1px solid rgba(148, 163, 184, 0.12)" }}>
+              <label style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                <input type="checkbox" checked={cfg.enabled} onChange={(e) => updateCfg({ enabled: e.target.checked })} />
+                Dùng Ollama
+              </label>
+              {(
+                [
+                  ["url", "URL Ollama"],
+                  ["model", "Model (trống = tự chọn)"],
+                ] as const
+              ).map(([key, label]) => (
+                <input
+                  key={key}
+                  aria-label={label}
+                  placeholder={label}
+                  value={cfg[key]}
+                  onChange={(e) => updateCfg({ [key]: e.target.value })}
+                  style={{ padding: "6px 10px", borderRadius: "8px", border: "1px solid rgba(148, 163, 184, 0.28)", background: "rgba(30, 41, 59, 0.9)", color: "#f8fafc", fontSize: "0.75rem" }}
+                />
+              ))}
+            </div>
+          )}
 
           {/* Gợi ý nhanh */}
           <div
@@ -576,7 +648,7 @@ export const CustomerSupportAi: React.FC = () => {
                 cursor: "pointer"
               }}
             >
-              Gửi
+              {busy ? "Đang trả lời..." : "Gửi"}
             </button>
           </form>
         </div>

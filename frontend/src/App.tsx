@@ -264,6 +264,26 @@ function rowRemaining(r: AssetRow): number {
   return Math.max(0, tot - dep);
 }
 
+const WARRANTY_SOON_DAYS = 30;
+
+// warrantyUntil dạng YYYY-MM-DD; ngày cuối cùng vẫn còn bảo hành.
+function warrantyState(until?: string): "expired" | "soon" | null {
+  if (!until) return null;
+  const end = new Date(`${until}T23:59:59`).getTime();
+  if (Number.isNaN(end)) return null;
+  const left = end - Date.now();
+  if (left < 0) return "expired";
+  return left <= WARRANTY_SOON_DAYS * 86_400_000 ? "soon" : null;
+}
+
+// Excel hay đổi ngày sang dd/mm/yyyy khi lưu lại CSV.
+function toIsoDate(raw: string): string | undefined {
+  const s = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : undefined;
+}
+
 function calcEstimatedDep(unitPrice: number, quantity: number, purchaseYear: number, lifeYears: number): number {
   const tot = Math.max(0, quantity * unitPrice);
   const life = Math.max(1, lifeYears);
@@ -871,11 +891,15 @@ export function App() {
     setLifeYears(String(row.lifeYears));
     setLocation(row.location);
     setHolder(row.holder);
+    setSpecs(row.specs || "");
+    setInvoiceNo(row.invoiceNo || "");
+    setWarrantyUntil(row.warrantyUntil || "");
     setShowAssetForm(true);
   };
 
   const deleteRow = (row: AssetRow) => {
     if (!isAdmin) return;
+    if (!window.confirm(`Xóa tài sản ${row.code} — ${row.name}? Thao tác này không hoàn tác được.`)) return;
     setAssets((prev) => prev.filter((r) => r.id !== row.id));
     addLog("Xóa", `Xóa tài sản ${row.code} — ${row.name}`);
   };
@@ -884,24 +908,33 @@ export function App() {
     if (!isAdmin) return;
     const target = assets.find((r) => r.id === handoverAssetId) || assets[0];
     if (!target) return;
+    const noteText = handoverNote.trim() ? ` • Ghi chú: ${handoverNote.trim()}` : "";
 
     if (mode === "assign") {
       const nextHolder = handoverHolder.trim() || "Nguyễn Vũ Duy";
       const nextDept = handoverDept.trim() || target.location;
+      if (
+        target.holder !== "Chưa bàn giao" &&
+        target.holder !== nextHolder &&
+        !window.confirm(`${target.code} đang do ${target.holder} giữ. Chuyển sang ${nextHolder}?`)
+      )
+        return;
       setAssets((prev) =>
         prev.map((r) =>
           r.id === target.id ? { ...r, holder: nextHolder, location: nextDept, status: "Đang sử dụng" } : r
         )
       );
-      addLog("Cấp phát", `Cấp phát ${target.code} — ${target.name} cho ${nextHolder} (${nextDept})`);
+      addLog("Cấp phát", `Cấp phát ${target.code} — ${target.name} cho ${nextHolder} (${nextDept})${noteText}`);
     } else {
+      if (!window.confirm(`Thu hồi ${target.code} — ${target.name} từ ${target.holder} về Kho B1?`)) return;
       setAssets((prev) =>
         prev.map((r) =>
           r.id === target.id ? { ...r, holder: "Chưa bàn giao", location: "Kho B1", status: "Trong kho" } : r
         )
       );
-      addLog("Thu hồi", `Thu hồi ${target.code} — ${target.name} về Kho B1`);
+      addLog("Thu hồi", `Thu hồi ${target.code} — ${target.name} về Kho B1${noteText}`);
     }
+    setHandoverNote("");
   };
 
   const toggleAssetChecked = (id: string) => {
@@ -943,11 +976,12 @@ export function App() {
   };
 
   const handleExportInventoryCsv = () => {
-    const headers = ["id", "code", "name", "category", "purchaseYear", "lifeYears", "status", "location"];
+    const headers = ["id", "code", "name", "category", "purchaseYear", "lifeYears", "status", "location", "holder", "quantity", "unitPrice", "specs", "invoiceNo", "warrantyUntil"] as const;
     const lines = [
       headers.join(","),
       ...assets.map((a) =>
-        [a.id, a.code, a.name, a.category, a.purchaseYear, a.lifeYears, a.status, a.location]
+        headers
+          .map((h) => a[h])
           .map((v) => '"' + String(v ?? "").replace(/"/g, '""') + '"')
           .join(",")
       )
@@ -962,10 +996,12 @@ export function App() {
   };
 
   const handleImportInventoryCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file || !isAdmin) return;
     const reader = new FileReader();
     reader.onload = () => {
+      input.value = "";
       const raw = String(reader.result || "").replace(/^\uFEFF/, "");
       const rows = raw.split(/\r?\n/).filter((r) => r.trim().length > 0);
       if (rows.length <= 1) return;
@@ -986,31 +1022,33 @@ export function App() {
         out.push(cur.trim());
         return out;
       };
-      const mapByKey = new Map<string, { status?: AssetStatus; location?: string }>();
+      // Đọc theo tên cột; ô trống hoặc cột thiếu thì giữ nguyên dữ liệu cũ.
+      const header = splitLine(rows[0]).map((h) => h.toLowerCase());
+      const mapByKey = new Map<string, Partial<AssetRow>>();
       for (let i = 1; i < rows.length; i++) {
         const c = splitLine(rows[i]);
-        const key = (c[1] || c[0] || "").toLowerCase();
+        const get = (name: string) => c[header.indexOf(name.toLowerCase())] || "";
+        const key = (get("code") || get("id")).toLowerCase();
         if (!key) continue;
-        const stRaw = c[6];
-        const statusVal: AssetStatus | undefined =
-          stRaw === "Đang sử dụng" || stRaw === "Trong kho" || stRaw === "Bảo trì" ? stRaw : undefined;
-        mapByKey.set(key, {
-          status: statusVal,
-          location: c[7] ? c[7] : undefined
-        });
+        const patch: Partial<AssetRow> = {};
+        const st = get("status");
+        if (st === "Đang sử dụng" || st === "Trong kho" || st === "Bảo trì") patch.status = st;
+        for (const f of ["location", "holder", "specs", "invoiceNo"] as const) {
+          if (get(f)) patch[f] = get(f);
+        }
+        const until = toIsoDate(get("warrantyUntil"));
+        if (until) patch.warrantyUntil = until;
+        mapByKey.set(key, patch);
       }
-      setAssets((prev) =>
-        prev.map((item) => {
-          const hit = mapByKey.get(item.code.toLowerCase()) || mapByKey.get(String(item.id).toLowerCase());
-          if (!hit) return item;
-          return {
-            ...item,
-            status: hit.status ?? item.status,
-            location: hit.location ?? item.location
-          };
-        })
-      );
-      e.target.value = "";
+      const findHit = (item: AssetRow) => mapByKey.get(item.code.toLowerCase()) || mapByKey.get(String(item.id).toLowerCase());
+      const count = assets.filter((item) => findHit(item)).length;
+      if (count === 0) {
+        window.alert("Không có mã tài sản nào trong tệp khớp với danh mục.");
+        return;
+      }
+      if (!window.confirm(`Ghi đè dữ liệu của ${count} tài sản từ tệp "${file.name}"?`)) return;
+      setAssets((prev) => prev.map((item) => ({ ...item, ...findHit(item) })));
+      addLog("Cập nhật", `Nhập CSV "${file.name}": cập nhật ${count} tài sản`);
     };
     reader.readAsText(file, "utf-8");
   };
@@ -1372,6 +1410,21 @@ export function App() {
                   </div>
                 </div>
 
+                <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: "12px", marginTop: "12px" }}>
+                  <div>
+                    <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: "5px" }}>Thông số kỹ thuật</div>
+                    <input style={inputModern} value={specs} onChange={(e) => setSpecs(e.target.value)} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: "5px" }}>Số hóa đơn</div>
+                    <input style={inputModern} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: "5px" }}>Hạn bảo hành</div>
+                    <input type="date" style={{ ...inputModern, colorScheme: "dark" }} value={warrantyUntil} onChange={(e) => setWarrantyUntil(e.target.value)} />
+                  </div>
+                </div>
+
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "14px" }}>
                   <button type="button" onClick={resetAssetForm} style={ghostBtn}>
                     Xóa trắng
@@ -1432,12 +1485,24 @@ export function App() {
               <button type="button" style={ghostBtn} onClick={handleExportInventoryCsv}>
                 Xuất kiểm kê CSV
               </button>
-              <label style={{ ...ghostBtn, cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
-                Nhập kiểm kê CSV
-                <input type="file" accept=".csv,text/csv" onChange={handleImportInventoryCsv} style={{ display: "none" }} />
-              </label>
+              {isAdmin && (
+                <label style={{ ...ghostBtn, cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
+                  Nhập kiểm kê CSV
+                  <input type="file" accept=".csv,text/csv" onChange={handleImportInventoryCsv} style={{ display: "none" }} />
+                </label>
+              )}
                 </div>
               </div>
+
+              {assets.some((r) => warrantyState(r.warrantyUntil)) && (
+                <div role="alert" style={{ marginBottom: "12px", padding: "10px 14px", borderRadius: "10px", background: "rgba(245, 158, 11, 0.15)", border: "1px solid rgba(245, 158, 11, 0.4)", color: "#fcd34d", fontSize: "0.84rem" }}>
+                  Cảnh báo bảo hành:{" "}
+                  {assets
+                    .filter((r) => warrantyState(r.warrantyUntil))
+                    .map((r) => `${r.code} (${warrantyState(r.warrantyUntil) === "expired" ? "đã hết hạn" : "sắp hết hạn"} ${r.warrantyUntil})`)
+                    .join(" • ")}
+                </div>
+              )}
 
               <div style={{ overflowX: "auto", borderRadius: "12px", border: "1px solid rgba(51, 65, 85, 0.55)" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem" }}>
@@ -1489,6 +1554,11 @@ export function App() {
                             <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginTop: "3px" }}>
                               {r.category} • Mua {r.purchaseYear} • Vòng đời {r.lifeYears} năm
                             </div>
+                            {(r.specs || r.invoiceNo || r.warrantyUntil) && (
+                              <div style={{ fontSize: "0.76rem", color: warrantyState(r.warrantyUntil) ? "#fcd34d" : "#94a3b8", marginTop: "3px" }}>
+                                {[r.specs, r.invoiceNo && `HĐ ${r.invoiceNo}`, r.warrantyUntil && `BH đến ${r.warrantyUntil}`].filter(Boolean).join(" • ")}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: "16px 16px" }}>
                             <StatusBadge status={r.status} />
@@ -3109,6 +3179,7 @@ export function App() {
                         <button
                           type="button"
                           onClick={() => {
+                            if (!window.confirm(`Xóa toàn bộ ${logs.length} bản ghi nhật ký? Thao tác này không hoàn tác được.`)) return;
                             setLogs([
                               {
                                 id: `lg-${Date.now()}`,
