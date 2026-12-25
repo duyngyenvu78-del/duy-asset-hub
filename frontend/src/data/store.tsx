@@ -401,6 +401,50 @@ function makeStore(state: State, setState: (s: State) => void, user: Account) {
       }));
     },
 
+    updateMyProfile(patch: Pick<Account, "fullName" | "email" | "phone" | "department" | "position" | "avatarColor" | "avatarInitial">): { account?: Account; error?: string } {
+      if (!patch.fullName.trim()) return { error: "Vui lòng nhập tên hiển thị." };
+      let result: { account?: Account; error?: string } = {};
+      commit((s) => {
+        const current = s.accounts.find((account) => account.username === user.username);
+        if (!current) {
+          result = { error: "Không tìm thấy tài khoản hiện tại." };
+          return;
+        }
+        const updated = { ...current, ...patch, fullName: patch.fullName.trim() };
+        result = { account: updated };
+        return {
+          accounts: s.accounts.map((account) => account.username === user.username ? updated : account),
+          logs: log(s, "Hồ sơ cá nhân", `Cập nhật hồ sơ tài khoản ${user.username}`),
+        };
+      });
+      return result;
+    },
+
+    changeMyPassword(currentPassword: string, newPassword: string): { error?: string } {
+      let result: { error?: string } = {};
+      commit((s) => {
+        const current = s.accounts.find((account) => account.username === user.username);
+        if (!current) {
+          result = { error: "Không tìm thấy tài khoản hiện tại." };
+          return;
+        }
+        if (current.password !== currentPassword.trim()) {
+          result = { error: "Mật khẩu hiện tại chưa chính xác." };
+          return;
+        }
+        const cleanPassword = newPassword.trim();
+        if (cleanPassword.length < 6) {
+          result = { error: "Mật khẩu mới cần tối thiểu 6 ký tự." };
+          return;
+        }
+        return {
+          accounts: s.accounts.map((account) => account.username === user.username ? { ...account, password: cleanPassword } : account),
+          logs: log(s, "Bảo mật", `Đổi mật khẩu tài khoản ${user.username}`),
+        };
+      });
+      return result;
+    },
+
     /** Thêm (from = ""), đổi tên (cập nhật cả tài sản) hoặc xóa (to = "") một mục danh mục. */
     editCatalog(kind: keyof Catalog, from: string, to: string) {
       if (!isAdmin) return;
@@ -443,7 +487,7 @@ export function StoreProvider({ user, children }: { user: Account; children: Rea
   const store = useMemo(() => {
     // Vai trò lấy theo danh sách tài khoản hiện tại để việc hạ quyền có hiệu lực ngay.
     const live = state.accounts.find((a) => a.username === user.username);
-    return makeStore(state, setState, live ? { ...user, role: live.role === "admin" ? "admin" : "staff" } : user);
+    return makeStore(state, setState, live ? { ...user, ...live, role: live.role === "admin" ? "admin" : "staff" } : user);
   }, [state, user]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

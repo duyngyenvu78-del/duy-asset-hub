@@ -70,6 +70,8 @@ export interface Account {
   department?: string;
   position?: string;
   functionalRole?: string;
+  avatarColor?: string;
+  avatarInitial?: string;
 }
 
 export interface Handover {

@@ -18,6 +18,8 @@ export interface ManagedUser {
   phone?: string;
   dateOfBirth?: string;
   position?: string;
+  avatarColor?: string;
+  avatarInitial?: string;
   address?: string;
   role: UserRole;
   active: boolean;
@@ -125,6 +127,8 @@ function loadSyncedUsers(): ManagedUser[] {
         phone: item.phone || "",
         dateOfBirth: item.dateOfBirth || "",
         position: item.position || "",
+        avatarColor: item.avatarColor || "",
+        avatarInitial: item.avatarInitial || "",
         address: item.address || "",
         role: uiRole,
         active: item.active !== false,
@@ -154,6 +158,8 @@ function saveSyncedUsers(users: ManagedUser[]) {
       phone: u.phone || "",
       dateOfBirth: u.dateOfBirth || "",
       position: u.position || "",
+      avatarColor: u.avatarColor || "",
+      avatarInitial: u.avatarInitial || "",
       address: u.address || "",
       role: toStorageRole(u.role),
       uiRole: u.role,

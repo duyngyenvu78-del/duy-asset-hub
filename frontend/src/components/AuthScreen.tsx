@@ -8,6 +8,9 @@ export interface SavedAccount {
   phone?: string;
   role: "admin" | "staff";
   department?: string;
+  position?: string;
+  avatarColor?: string;
+  avatarInitial?: string;
 }
 
 interface AuthScreenProps {
@@ -424,6 +427,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const enterWorkspaceImmediately = (account: SavedAccount) => {
     setSubmitting(true);
     const cleanAccount: SavedAccount & { id: string; name: string } = {
+      ...account,
       id: account.username,
       username: account.username,
       password: account.password,

@@ -5,7 +5,7 @@ import {
   Download, FileText, LayoutDashboard, LogOut, Menu, Moon, MoreHorizontal, Upload,
   Package, Plus, Printer, Search, Settings2, ShieldCheck, Sun, Tag, Wrench, X,
 } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { QRCodeCanvas } from "qrcode.react";
 import { AuthScreen, type SavedAccount } from "./components/AuthScreen";
 import { CustomerSupportAi } from "./components/CustomerSupportAi";
@@ -14,6 +14,7 @@ import { InventoryPanel } from "./components/InventoryPanel";
 import { MaintenancePanel } from "./components/MaintenancePanel";
 import { HandoverPanel } from "./components/HandoverPanel";
 import { PermissionsPanel } from "./components/PermissionsPanel";
+import { ProfileDrawer } from "./components/ProfileDrawer";
 import { ReportChartsView } from "./components/ReportChartsView";
 import { StoreProvider, useOptions, useStore, type AssetInput } from "./data/store";
 import { accumulatedDep, deptOf, depreciated, fmtDate, fmtNum, fmtVnd, hasHolder, isOverdue, remaining, rowTotal, statusOf, warrantyState } from "./domain/calc";
@@ -22,6 +23,7 @@ import { ALL_STATUSES, NO_HOLDER, TICKET_TYPES, type Account, type Asset, type A
 import "./enterprise.css";
 
 type PageKey = "overview" | "assets" | "handover" | "maintenance" | "inventory" | "reports" | "logs" | "catalog" | "permissions";
+type ProfileTab = "info" | "security" | "activity";
 
 const navigation: { group: string; links: { key: PageKey; label: string; icon: typeof LayoutDashboard }[] }[] = [
   { group: "TỔNG QUAN", links: [{ key: "overview", label: "Tổng quan", icon: LayoutDashboard }] },
@@ -76,7 +78,7 @@ function StatusBadge({ status }: { status: AssetStatus }) {
   return <span className={`status-badge ${statusClass[status]}`}><i />{status}</span>;
 }
 
-function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => void }) {
+function AppContent({ onLogout, onUserUpdated }: { onLogout: () => void; onUserUpdated: (account: Account) => void }) {
   const store = useStore();
   const options = useOptions();
   const [page, setPage] = useState<PageKey>("overview");
@@ -86,6 +88,9 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [accountMenuAnchor, setAccountMenuAnchor] = useState<"sidebar" | "topbar" | null>(null);
+  const [profileTab, setProfileTab] = useState<ProfileTab | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   const [editor, setEditor] = useState<AssetInput | null>(null);
   const [editingId, setEditingId] = useState<string | undefined>();
@@ -104,6 +109,7 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
   const [bulkStatus, setBulkStatus] = useState<AssetStatus>("Đang sử dụng");
   const [printIds, setPrintIds] = useState<string[] | null>(null);
   const [toast, setToast] = useState("");
+  const [toastError, setToastError] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -120,6 +126,8 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
       if (event.key === "Escape") {
         setGlobalSearchOpen(false);
         setAlertsOpen(false);
+        setAccountMenuAnchor(null);
+        setHelpOpen(false);
         setPrintIds(null);
         setSelectedAsset(null);
       }
@@ -127,6 +135,16 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
     window.addEventListener("keydown", onKeys);
     return () => window.removeEventListener("keydown", onKeys);
   }, []);
+
+  useEffect(() => {
+    if (!accountMenuAnchor) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest(".user-account-wrap, .account-topbar-anchor")) return;
+      setAccountMenuAnchor(null);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [accountMenuAnchor]);
 
   useEffect(() => {
     if (!toast) return;
@@ -171,14 +189,15 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
     const gross = store.assets.reduce((sum, asset) => sum + rowTotal(asset), 0);
     const depreciation = store.assets.reduce((sum, asset) => sum + depreciated(asset), 0);
     const net = store.assets.reduce((sum, asset) => sum + remaining(asset), 0);
-    const statusCounts = ALL_STATUSES.map((status) => ({
-      name: status,
-      count: store.assets.filter((asset) => statusOf(asset) === status).length,
-      color: statusColors[status],
-    })).filter((item) => item.count);
+    const statusCounts = [
+      { name: "Đang sử dụng", count: store.assets.filter((asset) => statusOf(asset) === "Đang sử dụng").length, color: statusColors["Đang sử dụng"] },
+      { name: "Trong kho", count: store.assets.filter((asset) => statusOf(asset) === "Trong kho").length, color: statusColors["Trong kho"] },
+      { name: "Bảo trì", count: store.assets.filter((asset) => statusOf(asset) === "Bảo trì").length, color: statusColors["Bảo trì"] },
+      { name: "Thanh lý", count: store.assets.filter((asset) => ["Đã thanh lý", "Hỏng", "Mất"].includes(statusOf(asset))).length, color: statusColors["Đã thanh lý"] },
+    ];
     const deptMap = new Map<string, { count: number; value: number }>();
     for (const asset of store.assets) {
-      const name = deptOf(asset) || "Chưa phân phòng";
+      const name = asset.department?.trim() || "Chưa phân bổ";
       const current = deptMap.get(name) || { count: 0, value: 0 };
       deptMap.set(name, { count: current.count + asset.quantity, value: current.value + remaining(asset) });
     }
@@ -192,8 +211,33 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
   const pageTitle = activePage?.label || "Tổng quan";
 
   const showToast = (message: string) => {
+    setToastError(false);
     setToast(message);
   };
+  const showProfileNotice = (message: string, isError = false) => {
+    setToastError(isError);
+    setToast(message);
+  };
+  const openProfile = (tab: ProfileTab) => {
+    setAccountMenuAnchor(null);
+    setProfileTab(tab);
+  };
+  const accountMenu = (anchor: "sidebar" | "topbar") => (
+    <div className={`account-popover ${anchor === "topbar" ? "account-popover-topbar" : ""}`}>
+      <div className="account-popover-header">
+        <div className="account-menu-avatar" style={{ backgroundColor: store.user.avatarColor || "#2563eb" }}>{store.user.avatarInitial?.trim() || store.user.fullName.slice(0, 1).toLocaleUpperCase("vi")}</div>
+        <div className="account-menu-identity"><b>{store.user.fullName}</b><span>{store.user.email || store.user.username}</span></div>
+        <span className={`role-badge ${store.user.role === "admin" ? "role-badge-admin" : ""}`}>{store.user.role.toUpperCase()}</span>
+      </div>
+      <button className="account-menu-item" onClick={() => openProfile("info")}><span className="account-menu-icon"><BriefcaseBusiness size={16} /></span><span><b>Hồ sơ cá nhân</b><small>Thông tin và avatar</small></span></button>
+      <button className="account-menu-item" onClick={() => openProfile("security")}><span className="account-menu-icon"><ShieldCheck size={16} /></span><span><b>Đổi mật khẩu</b><small>Cập nhật thông tin đăng nhập</small></span></button>
+      <button className="account-menu-item" onClick={() => { setDark((value) => !value); setAccountMenuAnchor(null); }}><span className="account-menu-icon">{dark ? <Sun size={16} /> : <Moon size={16} />}</span><span><b>Giao diện {dark ? "Sáng" : "Tối"}</b><small>Đổi nhanh chế độ hiển thị</small></span></button>
+      <button className="account-menu-item" onClick={() => { setAccountMenuAnchor(null); if (store.isAdmin) setPage("permissions"); else openProfile("activity"); }}><span className="account-menu-icon"><ShieldCheck size={16} /></span><span><b>Quyền hạn & vai trò</b><small>{store.isAdmin ? "Mở màn Phân quyền" : "Xem quyền STAFF của bạn"}</small></span></button>
+      <button className="account-menu-item" onClick={() => { setAccountMenuAnchor(null); setHelpOpen(true); }}><span className="account-menu-icon"><CircleHelp size={16} /></span><span><b>Phím tắt & trợ giúp</b><small>Tìm kiếm nhanh bằng Ctrl+K</small></span></button>
+      <div className="account-menu-divider" />
+      <button className="account-menu-logout" onClick={onLogout}><LogOut size={16} />Đăng xuất</button>
+    </div>
+  );
   const openNewAsset = () => {
     setEditingId(undefined);
     setEditor(initialForm());
@@ -330,7 +374,7 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
       <aside className={`sidebar ${mobileNav ? "mobile-open" : ""}`}>
         <div className="brand-row">
           <div className="brand-mark"><Boxes size={20} /></div>
-          {!collapsed && <div className="brand-text"><strong>Duy Asset Hub</strong><span>ENTERPRISE ASSET OPS</span></div>}
+          {!collapsed && <div className="brand-text"><strong>Duy Asset Hub</strong><span>Enterprise Ops</span></div>}
           <button className="icon-btn sidebar-toggle" aria-label="Thu gọn menu" onClick={() => setCollapsed((value) => !value)}><ChevronLeft size={17} /></button>
           <button className="icon-btn mobile-close" aria-label="Đóng menu" onClick={() => setMobileNav(false)}><X size={18} /></button>
         </div>
@@ -345,10 +389,13 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
         </nav>
         <div className="sidebar-bottom">
           <button className="nav-link" title={collapsed ? "Trợ giúp" : undefined} onClick={() => setPage("permissions")}><CircleHelp size={18} /><span>Trợ giúp & quyền</span></button>
-          <div className="user-block">
-            <div className="user-avatar">{(user.fullName || user.username).slice(0, 1).toLocaleUpperCase("vi")}</div>
-            {!collapsed && <div className="user-info"><b>{user.fullName || user.username}</b><span>{user.role === "admin" ? "ADMIN · Quản trị viên" : "STAFF · Nhân viên"}</span></div>}
-            <button className="icon-btn logout-btn" title="Đăng xuất" onClick={onLogout}><LogOut size={17} /></button>
+            <div className="user-account-wrap">
+              <button className="user-block" title={collapsed ? `${store.user.fullName} · ${store.user.role.toUpperCase()}` : undefined} aria-haspopup="menu" aria-expanded={accountMenuAnchor === "sidebar"} onClick={() => setAccountMenuAnchor((current) => current === "sidebar" ? null : "sidebar")}>
+                <span className="user-avatar" style={{ backgroundColor: store.user.avatarColor || "#dbeafe", color: store.user.avatarColor ? "#fff" : "#1e40af" }}>{store.user.avatarInitial?.trim() || store.user.fullName.slice(0, 1).toLocaleUpperCase("vi")}</span>
+                {!collapsed && <span className="user-info"><b>{store.user.fullName}</b><span>{store.user.role.toUpperCase()} · {store.user.email || store.user.username}</span></span>}
+                {!collapsed && <ChevronDown size={15} />}
+              </button>
+              {accountMenuAnchor === "sidebar" && accountMenu("sidebar")}
           </div>
         </div>
       </aside>
@@ -364,12 +411,16 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
               {alertsOpen && <div className="alerts-popover"><div className="popover-title"><b>Cảnh báo cần chú ý</b><button className="icon-btn" onClick={() => setAlertsOpen(false)}><X size={15} /></button></div>{alerts.length ? alerts.slice(0, 8).map((message, index) => <div className="alert-row" key={`${message}-${index}`}><AlertTriangle size={15} /><span>{message}</span></div>) : <div className="empty-note">Không có cảnh báo đang mở.</div>}</div>}
             </div>
             <button className="theme-toggle" aria-label={dark ? "Chuyển sang Light Mode" : "Chuyển sang Dark Mode"} onClick={() => setDark((value) => !value)}>{dark ? <Sun size={16} /> : <Moon size={16} />}<span>{dark ? "Light" : "Dark"}</span></button>
+            <div className="popover-anchor account-topbar-anchor">
+              <button className="topbar-account-button" title="Tài khoản cá nhân" aria-label="Mở menu tài khoản" aria-haspopup="menu" aria-expanded={accountMenuAnchor === "topbar"} onClick={() => setAccountMenuAnchor((current) => current === "topbar" ? null : "topbar")}><span className="user-avatar" style={{ backgroundColor: store.user.avatarColor || "#dbeafe", color: store.user.avatarColor ? "#fff" : "#1e40af" }}>{store.user.avatarInitial?.trim() || store.user.fullName.slice(0, 1).toLocaleUpperCase("vi")}</span></button>
+              {accountMenuAnchor === "topbar" && accountMenu("topbar")}
+            </div>
             <button className="assistant-trigger" onClick={() => window.dispatchEvent(new Event("duy-ai-open"))}><Activity size={16} /><span>Trợ lý AI</span></button>
           </div>
         </header>
 
         <main className="page-content">
-          {page === "overview" && <DashboardPage stats={stats} assets={store.assets} logs={recentLogs} alerts={alerts} onNavigate={setPage} onSelectAsset={setSelectedAsset} />}
+          {page === "overview" && <DashboardPage stats={stats} assets={store.assets} logs={recentLogs} onNavigate={setPage} onSelectAsset={setSelectedAsset} />}
           {page === "assets" && <section className="page-section">
             <PageHeading eyebrow="DANH MỤC TÀI SẢN" title="Quản lý tài sản" subtitle="Theo dõi hồ sơ, trạng thái và giá trị tài sản trên toàn doanh nghiệp." actions={<>
               <button className="button button-secondary" onClick={() => exportAssets(filteredAssets)}><Download size={16} />Xuất CSV</button>
@@ -407,11 +458,13 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
       </div>
 
       <CustomerSupportAi getContext={aiContext} />
+      {profileTab && <ProfileDrawer account={store.user} logs={store.logs} activeTab={profileTab} dark={dark} onThemeToggle={() => setDark((value) => !value)} onUserUpdated={onUserUpdated} onLogout={onLogout} onClose={() => setProfileTab(null)} onNotice={showProfileNotice} />}
+      {helpOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}><section className="help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title"><div className="popover-title"><b id="help-title">Phím tắt & trợ giúp</b><button className="icon-btn" onClick={() => setHelpOpen(false)} aria-label="Đóng trợ giúp"><X size={16} /></button></div><p><kbd>Ctrl</kbd> + <kbd>K</kbd> mở tìm kiếm nhanh tài sản. Nhấn <kbd>Esc</kbd> để đóng hộp thoại hoặc menu đang mở.</p><button className="button button-primary" onClick={() => { setHelpOpen(false); setGlobalSearchOpen(true); }}>Mở tìm kiếm nhanh</button></section></div>}
       {globalSearchOpen && <div className="overlay search-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setGlobalSearchOpen(false); }}><div className="global-search-modal"><label className="search-field"><Search size={18} /><input autoFocus value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Tìm tài sản theo mã, tên hoặc serial..." onKeyDown={(event) => { if (event.key === "Enter") { setSearch(globalSearch); setPage("assets"); setGlobalSearchOpen(false); } }} /><kbd>ESC</kbd></label><div className="search-results">{store.assets.filter((asset) => !globalSearch || `${asset.code} ${asset.name} ${asset.serial || ""}`.toLocaleLowerCase("vi").includes(globalSearch.toLocaleLowerCase("vi"))).slice(0, 7).map((asset) => <button key={asset.id} onClick={() => { setSelectedAsset(asset); setGlobalSearchOpen(false); }}><span className="result-icon"><Package size={16} /></span><span><b>{asset.name}</b><small>{asset.code} · {asset.category}</small></span><StatusBadge status={statusOf(asset)} /></button>)}{!store.assets.length && <div className="empty-note">Chưa có tài sản trong danh mục.</div>}</div><div className="search-hint">Nhấn Enter để mở danh sách tài sản · Ctrl K để tìm kiếm</div></div></div>}
       {selectedAsset && <AssetDrawer asset={selectedAsset} logs={store.logs} canEdit={store.isAdmin} onClose={() => setSelectedAsset(null)} onEdit={() => { openEditAsset(selectedAsset); setSelectedAsset(null); }} onPrint={() => setPrintIds([selectedAsset.id])} onDelete={() => deleteAsset(selectedAsset)} />}
       {editor && <AssetEditor value={editor} editing={Boolean(editingId)} categories={options.categories} departments={options.departments} locations={options.locations} onChange={setEditor} onClose={() => setEditor(null)} onSubmit={saveAsset} />}
       {printIds && <PrintLabels ids={printIds} assets={store.assets.filter((asset) => printIds.includes(asset.id))} onClose={() => setPrintIds(null)} />}
-      {toast && <div className="toast-message"><Check size={16} />{toast}</div>}
+      {toast && <div className={`toast-message ${toastError ? "toast-error" : ""}`}>{toastError ? <AlertTriangle size={16} /> : <Check size={16} />}{toast}</div>}
     </div>
   );
 }
@@ -419,25 +472,42 @@ function AppContent({ user, onLogout }: { user: SavedAccount; onLogout: () => vo
 export default function App() {
   const [user, setUser] = useState<SavedAccount | null>(() => readSavedUser());
   const logout = () => {
-    for (const key of ["duy_asset_hub_current_user_v1", "currentUser", "authUser", "user", "sessionUser", "duy_asset_hub_user"]) localStorage.removeItem(key);
+    const sessionKeys = ["duy_asset_hub_current_user_v1", "currentUser", "authUser", "user", "sessionUser", "duy_asset_hub_user", "duy_hub_auth", "duy_hub_user", "duy_hub_role", "access", "refresh", "access_token", "refresh_token"];
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of sessionKeys) {
+        try {
+          storage.removeItem(key);
+        } catch (error) {
+          console.error(`Không thể xóa khóa phiên ${key}.`, error);
+        }
+      }
+    }
     setUser(null);
   };
   if (!user) return <AuthScreen onAuthenticated={(account) => setUser(account)} />;
   const account: Account = { ...user, fullName: user.fullName || user.username, role: user.role === "admin" ? "admin" : "staff" };
-  return <StoreProvider user={account}><AppContent user={user} onLogout={logout} /></StoreProvider>;
+  const updateUser = (updated: Account) => {
+    const next: SavedAccount = { ...user, ...updated, role: updated.role === "admin" ? "admin" : "staff" };
+    const serialized = JSON.stringify(next);
+    for (const key of ["duy_asset_hub_current_user_v1", "currentUser", "authUser", "user", "sessionUser", "duy_asset_hub_user"]) localStorage.setItem(key, serialized);
+    setUser(next);
+  };
+  return <StoreProvider user={account}><AppContent onLogout={logout} onUserUpdated={updateUser} /></StoreProvider>;
 }
 
 function PageHeading({ eyebrow, title, subtitle, actions }: { eyebrow: string; title: string; subtitle: string; actions?: ReactNode }) {
   return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="heading-actions">{actions}</div>}</div>;
 }
 
-function DashboardPage({ stats, assets, logs, alerts, onNavigate, onSelectAsset }: {
+function DashboardPage({ stats, assets, logs, onNavigate, onSelectAsset }: {
   stats: { quantities: number; gross: number; depreciation: number; net: number; statusCounts: { name: string; count: number; color: string }[]; departments: { name: string; count: number; value: number }[] };
-  assets: Asset[]; logs: LogEntry[]; alerts: string[]; onNavigate: (page: PageKey) => void; onSelectAsset: (asset: Asset) => void;
+  assets: Asset[]; logs: LogEntry[]; onNavigate: (page: PageKey) => void; onSelectAsset: (asset: Asset) => void;
 }) {
   const depreciationRate = stats.gross ? Math.round(stats.depreciation / stats.gross * 100) : 0;
   const today = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const priorities = assets.filter((asset) => warrantyState(asset.warrantyUntil) === "expired" || warrantyState(asset.warrantyUntil) === "soon" || isOverdue(asset.dueDate) || statusOf(asset) === "Bảo trì").slice(0, 4);
+  const maxDepartmentValue = Math.max(0, ...stats.departments.map((department) => department.value));
+  const chartStatus = stats.statusCounts.filter((entry) => entry.count > 0);
   return <section className="page-section dashboard-page">
     <PageHeading eyebrow={today.toLocaleUpperCase("vi")} title="Tổng quan tài sản" subtitle="Tình hình danh mục tài sản và các việc cần ưu tiên." actions={<button className="button button-secondary" onClick={() => onNavigate("reports")}><BarChart3 size={16} />Xem báo cáo</button>} />
     <div className="kpi-grid">
@@ -448,15 +518,15 @@ function DashboardPage({ stats, assets, logs, alerts, onNavigate, onSelectAsset 
     </div>
     <div className="dashboard-charts">
       <div className="panel chart-panel"><div className="panel-heading"><div><h2>Phân bổ trạng thái</h2><p>Tỷ trọng theo số mã tài sản</p></div><button className="text-button" onClick={() => onNavigate("assets")}>Danh sách <ChevronRight size={14} /></button></div>
-        <div className="status-chart"><div className="donut-wrap"><ResponsiveContainer width="100%" height={210}><PieChart><Pie data={stats.statusCounts} dataKey="count" nameKey="name" innerRadius={66} outerRadius={88} paddingAngle={3} stroke="none">{stats.statusCounts.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value, name) => [`${value} mã`, name]} /></PieChart></ResponsiveContainer><div className="donut-center"><b>{fmtNum(assets.length)}</b><span>Tổng mã</span></div></div>
-          <div className="chart-legend">{stats.statusCounts.map((entry) => <div key={entry.name}><i style={{ background: entry.color }} /><span>{entry.name}</span><b>{entry.count} <small>{assets.length ? Math.round(entry.count / assets.length * 100) : 0}%</small></b></div>)}{!stats.statusCounts.length && <span className="empty-note">Chưa có dữ liệu.</span>}</div></div>
+        <div className="status-chart"><div className="donut-wrap"><ResponsiveContainer width="100%" height={210} minWidth={0}><PieChart><Pie data={chartStatus} dataKey="count" nameKey="name" cx="50%" cy="50%" innerRadius="58%" outerRadius="82%" paddingAngle={3} stroke="none">{chartStatus.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value, name) => [`${value} mã`, name]} /></PieChart></ResponsiveContainer><div className="donut-center"><b>{fmtNum(assets.length)}</b><span>Tổng mã</span></div></div>
+          <div className="chart-legend">{stats.statusCounts.map((entry) => <div key={entry.name}><i style={{ background: entry.color }} /><span>{entry.name}</span><b>{entry.count} <small>{assets.length ? Math.round(entry.count / assets.length * 100) : 0}%</small></b></div>)}</div></div>
       </div>
       <div className="panel chart-panel"><div className="panel-heading"><div><h2>Giá trị theo phòng ban</h2><p>Giá trị ròng hiện tại · VNĐ</p></div><button className="icon-btn" title="Xem phân tích" onClick={() => onNavigate("reports")}><MoreHorizontal size={18} /></button></div>
-        <div className="department-chart"><ResponsiveContainer width="100%" height={240}><BarChart data={stats.departments} margin={{ top: 8, right: 4, left: 8, bottom: 8 }}><CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 4" /><XAxis dataKey="name" tick={{ fontSize: 10, fill: "var(--muted)" }} axisLine={false} tickLine={false} interval={0} angle={-14} textAnchor="end" height={52} /><YAxis tickFormatter={(value: number) => value >= 1e6 ? `${Math.round(value / 1e6)}tr` : `${value}`} tick={{ fontSize: 10, fill: "var(--muted)" }} axisLine={false} tickLine={false} width={42} /><Tooltip formatter={(value) => fmtVnd(Number(value))} contentStyle={{ background: "var(--surface)", borderColor: "var(--line)", borderRadius: 10, color: "var(--text)" }} /><Bar dataKey="value" name="Giá trị ròng" fill="#2563eb" radius={[5, 5, 0, 0]} maxBarSize={34} /></BarChart></ResponsiveContainer></div>
+        <div className="department-value-list">{stats.departments.length ? stats.departments.map((department) => <div className="department-value-row" key={department.name}><div className="department-value-head"><b title={department.name}>{department.name}</b><span className="tabular">{fmtVnd(department.value)}</span></div><div className="department-value-track"><i style={{ width: `${maxDepartmentValue ? Math.max(department.value > 0 ? 2 : 0, department.value / maxDepartmentValue * 100) : 0}%` }} /></div></div>) : <div className="empty-note">Chưa có dữ liệu giá trị theo phòng ban.</div>}</div>
       </div>
     </div>
     <div className="dashboard-bottom">
-      <div className="panel"><div className="panel-heading"><div><h2>Cần xử lý ngay</h2><p>{alerts.length} cảnh báo từ danh mục và lịch sử</p></div><span className="warning-pill"><AlertTriangle size={14} />{alerts.length}</span></div>
+      <div className="panel"><div className="panel-heading"><div><h2>Cần xử lý ngay</h2><p>{priorities.length} tài sản cần xử lý · danh sách hiển thị</p></div><span className="warning-pill"><AlertTriangle size={14} />{priorities.length}</span></div>
         {priorities.length ? <div className="priority-list">{priorities.map((asset) => <button key={asset.id} className="priority-row" onClick={() => onSelectAsset(asset)}><span className="priority-icon"><AlertTriangle size={16} /></span><span className="priority-copy"><b>{asset.name}</b><small>{asset.code} · {isOverdue(asset.dueDate) ? "Quá hạn bàn giao" : warrantyState(asset.warrantyUntil) === "expired" ? "Hết bảo hành" : warrantyState(asset.warrantyUntil) === "soon" ? "Sắp hết bảo hành" : "Đang bảo trì"}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="empty-note spacious">Không có tài sản cần xử lý ngay.</div>}
         <button className="panel-footer-link" onClick={() => onNavigate("maintenance")}>Mở danh sách công việc <ChevronRight size={14} /></button>
       </div>
