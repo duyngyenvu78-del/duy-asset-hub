@@ -1053,7 +1053,8 @@ export function App() {
     reader.readAsText(file, "utf-8");
   };
 
-  const filteredAssets = useMemo(() => {
+  // Không dùng useMemo: đoạn này nằm sau `return` của màn đăng nhập (quy tắc hooks).
+  const filteredAssets = (() => {
     const q = searchAsset.trim().toLowerCase();
     return assets.filter((r) => {
       const okStatus = filterStatus === "ALL" || r.status === filterStatus;
@@ -1066,18 +1067,43 @@ export function App() {
         r.category.toLowerCase().includes(q);
       return okStatus && okQ;
     });
-  }, [assets, searchAsset, filterStatus]);
+  })();
 
-  const filteredScanAssets = useMemo(() => {
+  const filteredScanAssets = (() => {
     const q = scanSearch.trim().toLowerCase();
     return assets.filter((r) => {
       const okFilter = scanFilter === "ALL" || (scanFilter === "CHECKED" ? r.checked : !r.checked);
       const okQ = !q || r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.location.toLowerCase().includes(q);
       return okFilter && okQ;
     });
-  }, [assets, scanSearch, scanFilter]);
+  })();
 
   const checkPct = summary.totalCodes > 0 ? Math.round((summary.checkedCount / summary.totalCodes) * 100) : 0;
+
+  // Ngữ cảnh cho trợ lý AI; chỉ dựng khi người dùng gửi câu hỏi. Giới hạn số dòng để vừa context của model.
+  const buildAiContext = (): string => {
+    const line = (r: AssetRow) => {
+      const w = warrantyState(r.warrantyUntil);
+      return [
+        r.code, r.name, r.category, r.status, r.location, `giữ: ${r.holder}`, `SL ${r.quantity}`,
+        `nguyên giá ${fmtVnd(rowTotal(r))}`, `còn lại ${fmtVnd(rowRemaining(r))}`, `mua ${r.purchaseYear}, khấu hao ${r.lifeYears} năm`,
+        r.warrantyUntil ? `BH đến ${r.warrantyUntil}${w === "expired" ? " (HẾT HẠN)" : w === "soon" ? " (SẮP HẾT)" : ""}` : "chưa có hạn BH",
+        r.checked ? "đã kiểm kê" : "chưa kiểm kê",
+        r.note ? `ghi chú: ${r.note}` : "",
+      ].filter(Boolean).join(" | ");
+    };
+    const list = (rows: AssetRow[], max: number) =>
+      rows.slice(0, max).map(line).join("\n") + (rows.length > max ? `\n(còn ${rows.length - max} mã không liệt kê)` : "") || "(không có)";
+
+    return [
+      `Hôm nay: ${new Date().toLocaleDateString("vi-VN")}. Người hỏi có quyền: ${user.role}.`,
+      `KPI: ${summary.totalCodes} mã, ${summary.totalQty} thiết bị; đang dùng ${summary.activeCount}, trong kho ${summary.stockCount}, bảo trì ${summary.maintCount}; kiểm kê ${summary.checkedCount}/${summary.totalCodes}; nguyên giá ${fmtVnd(summary.totalBuy)}, đã khấu hao ${fmtVnd(summary.totalDep)}, còn lại ${fmtVnd(summary.totalRem)}.`,
+      `Cảnh báo bảo hành:\n${list(assets.filter((r) => warrantyState(r.warrantyUntil)), 15)}`,
+      `Đang bảo trì:\n${list(assets.filter((r) => r.status === "Bảo trì"), 15)}`,
+      `Danh mục theo bộ lọc hiện tại (từ khóa "${searchAsset}", trạng thái ${filterStatus}):\n${list(filteredAssets, 30)}`,
+      `Lịch sử gần đây:\n${logs.slice(0, 12).map((l) => `${l.time} [${l.action}] ${l.detail}`).join("\n")}`,
+    ].join("\n\n");
+  };
 
   const glassCard: React.CSSProperties = {
     background: "linear-gradient(180deg, rgba(15, 25, 45, 0.76) 0%, rgba(9, 16, 30, 0.82) 100%)",
@@ -1550,7 +1576,26 @@ export function App() {
                             {r.code}
                           </td>
                           <td style={{ padding: "16px 16px" }}>
-                            <div style={{ fontWeight: 600, color: "#f8fafc" }}>{r.name}</div>
+                            <div style={{ fontWeight: 600, color: "#f8fafc" }}>
+                              {r.name}
+                              {warrantyState(r.warrantyUntil) && (
+                                <span
+                                  style={{
+                                    marginLeft: "8px",
+                                    padding: "2px 8px",
+                                    borderRadius: "999px",
+                                    fontSize: "0.7rem",
+                                    fontWeight: 700,
+                                    whiteSpace: "nowrap",
+                                    ...(warrantyState(r.warrantyUntil) === "expired"
+                                      ? { background: "rgba(127, 29, 29, 0.28)", border: "1px solid rgba(248, 113, 113, 0.45)", color: "#fca5a5" }
+                                      : { background: "rgba(245, 158, 11, 0.15)", border: "1px solid rgba(245, 158, 11, 0.4)", color: "#fcd34d" }),
+                                  }}
+                                >
+                                  {warrantyState(r.warrantyUntil) === "expired" ? "Hết bảo hành" : "Sắp hết BH"}
+                                </span>
+                              )}
+                            </div>
                             <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginTop: "3px" }}>
                               {r.category} • Mua {r.purchaseYear} • Vòng đời {r.lifeYears} năm
                             </div>
@@ -3748,7 +3793,7 @@ export function App() {
           </div>
         )}
       </div>
-          <CustomerSupportAi />
+          <CustomerSupportAi getContext={buildAiContext} />
           <EnterpriseReadinessPanel />
     </div>
   );
