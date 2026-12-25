@@ -24,7 +24,10 @@ export function loadAiConfig(): AiConfig {
   };
   try {
     const raw = window.localStorage.getItem(CONFIG_KEY);
-    return raw ? { ...base, ...JSON.parse(raw) } : base;
+    if (!raw) return base;
+    const saved = JSON.parse(raw);
+    // URL Worker rỗng đã lưu không được đè VITE_AI_ENDPOINT.
+    return { ...base, ...saved, endpoint: saved.endpoint || base.endpoint };
   } catch {
     return base;
   }

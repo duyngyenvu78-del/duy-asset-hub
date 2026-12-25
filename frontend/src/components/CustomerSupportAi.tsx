@@ -359,15 +359,19 @@ export const CustomerSupportAi: React.FC<{ getContext: () => string }> = ({ getC
     }
   };
 
+  const needsUrl = cfg.provider === "cloud" && !cfg.endpoint.trim();
+
   // Kiểm tra khi mở khung chat hoặc đổi nguồn AI; đổi URL thì bấm "Kiểm tra kết nối".
   useEffect(() => {
-    if (open && cfg.provider !== "off") void testConnection();
+    if (open && cfg.provider !== "off" && !needsUrl) void testConnection();
   }, [open, cfg.provider]);
 
   const sourceName = cfg.provider === "cloud" ? "Cloudflare" : "Ollama";
   const badge =
     cfg.provider === "off"
       ? { color: "#fcd34d", text: "AI tắt • trả lời có sẵn" }
+      : needsUrl
+      ? { color: "#fcd34d", text: "Cloudflare chưa cấu hình • trả lời có sẵn" }
       : conn.state === "ok"
       ? { color: "#34d399", text: `${sourceName} • ${conn.model}` }
       : conn.state === "error"
@@ -387,7 +391,7 @@ export const CustomerSupportAi: React.FC<{ getContext: () => string }> = ({ getC
     const showReply = (text: string) =>
       setMessages((prev) => [...prev.filter((m) => m.id !== replyId), { id: replyId, sender: "ai", text, time }]);
 
-    if (cfg.provider === "off") {
+    if (cfg.provider === "off" || needsUrl) {
       showReply(generateSupportReply(content));
     } else {
       let partial = "";
@@ -568,6 +572,15 @@ export const CustomerSupportAi: React.FC<{ getContext: () => string }> = ({ getC
                   Đưa robot về góc mặc định
                 </button>
               )}
+            </div>
+          )}
+
+          {needsUrl && (
+            <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "8px 12px", fontSize: "0.74rem", color: "#fde68a", background: "rgba(120, 53, 15, 0.35)", borderBottom: "1px solid rgba(252, 211, 77, 0.25)", flexShrink: 0 }}>
+              <span>Chưa có URL Worker. Nhập trong ⚙ hoặc:</span>
+              <button type="button" style={smallBtn} onClick={() => updateCfg({ provider: "off" })}>
+                Dùng trợ lý nội bộ
+              </button>
             </div>
           )}
 
