@@ -1,4 +1,3 @@
-import { Starfield3DBackground } from "./components/Starfield3DBackground";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -9,9 +8,6 @@ const ready = Promise.race([initCloudSync(), new Promise((r) => setTimeout(r, 60
 
 void ready.finally(() => createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <>
-      <Starfield3DBackground />
-      <App />
-    </>
+    <App />
   </StrictMode>
 ));

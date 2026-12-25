@@ -188,6 +188,12 @@ export const CustomerSupportAi: React.FC<{ getContext: () => string }> = ({ getC
   }, [messages, open]);
 
   useEffect(() => {
+    const openAssistant = () => setOpen(true);
+    window.addEventListener("duy-ai-open", openAssistant);
+    return () => window.removeEventListener("duy-ai-open", openAssistant);
+  }, []);
+
+  useEffect(() => {
     const onResize = () => {
       setPos((prev) => clampPos(prev.right, prev.bottom));
     };

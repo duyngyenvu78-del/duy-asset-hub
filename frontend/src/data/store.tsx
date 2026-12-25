@@ -200,7 +200,7 @@ function makeStore(state: State, setState: (s: State) => void, user: Account) {
       });
     },
 
-    importAssets(patches: Map<string, Partial<Asset> & { status?: AssetStatus }>, fileName: string) {
+    importAssets(patches: Map<string, Omit<Partial<Asset>, "status"> & { status?: AssetStatus }>, fileName: string) {
       if (!isAdmin) return;
       commit((s) => {
         const codes: string[] = [];
