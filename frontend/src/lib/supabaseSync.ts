@@ -43,6 +43,11 @@ function isSharedDataKey(key: string): boolean {
 
 let isApplyingRemote = false;
 const pushTimers = new Map<string, number>();
+let initialCloudSyncStatus: "loading" | "ready" = "loading";
+
+export function getInitialCloudSyncStatus(): "loading" | "ready" {
+  return initialCloudSyncStatus;
+}
 
 function schedulePushToCloud(key: string, rawValue: string) {
   if (isApplyingRemote || !isSharedDataKey(key)) return;
@@ -69,7 +74,11 @@ function schedulePushToCloud(key: string, rawValue: string) {
 }
 
 export async function initCloudSync(): Promise<void> {
-  if (typeof window === "undefined") return;
+  initialCloudSyncStatus = "loading";
+  if (typeof window === "undefined") {
+    initialCloudSyncStatus = "ready";
+    return;
+  }
 
   const origSetItem = window.localStorage.setItem.bind(window.localStorage);
   window.localStorage.setItem = (key: string, value: string) => {
@@ -106,6 +115,9 @@ export async function initCloudSync(): Promise<void> {
     }
   } catch {
     isApplyingRemote = false;
+  } finally {
+    initialCloudSyncStatus = "ready";
+    window.dispatchEvent(new Event("duy-initial-cloud-sync-ready"));
   }
 
   supabase

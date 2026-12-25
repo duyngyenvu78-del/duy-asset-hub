@@ -783,7 +783,6 @@ export function App() {
   if (!user) {
     return (
       <div style={{ position: "relative", minHeight: "100vh", overflow: "hidden" }}>
-        <StarfieldCanvas />
         <div style={{ position: "relative", zIndex: 1 }}>
           <AuthScreen
             key={`auth-screen-${authKey}`}
