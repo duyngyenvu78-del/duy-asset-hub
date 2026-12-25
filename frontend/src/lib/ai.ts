@@ -1,7 +1,7 @@
-// Trợ lý AI: Cloudflare Worker (VITE_AI_ENDPOINT) hoặc Ollama local.
+// Trợ lý AI: mặc định Cloudflare Worker (VITE_AI_ENDPOINT); Ollama là tùy chọn phụ.
 // Ưu tiên: cấu hình lưu từ UI > biến môi trường Vite > mặc định.
 
-export type AiProvider = "cloud" | "ollama" | "off";
+export type AiProvider = "cloud" | "ollama";
 
 export interface AiConfig {
   provider: AiProvider;
@@ -17,17 +17,23 @@ const env = (import.meta as unknown as { env?: Record<string, string | undefined
 
 export function loadAiConfig(): AiConfig {
   const base: AiConfig = {
-    provider: env.VITE_AI_ENDPOINT ? "cloud" : env.VITE_OLLAMA_ENABLED === "false" ? "off" : "ollama",
+    provider: "cloud",
     endpoint: env.VITE_AI_ENDPOINT || "",
-    url: env.VITE_OLLAMA_URL || "http://127.0.0.1:11434",
+    url: env.VITE_OLLAMA_URL || "",
     model: env.VITE_OLLAMA_MODEL || "",
   };
   try {
     const raw = window.localStorage.getItem(CONFIG_KEY);
     if (!raw) return base;
     const saved = JSON.parse(raw);
-    // URL Worker rỗng đã lưu không được đè VITE_AI_ENDPOINT.
-    return { ...base, ...saved, endpoint: saved.endpoint || base.endpoint };
+    // URL rỗng đã lưu không được đè biến môi trường; cấu hình "off" cũ chuyển về online.
+    return {
+      ...base,
+      ...saved,
+      provider: saved.provider === "ollama" ? "ollama" : "cloud",
+      endpoint: saved.endpoint || base.endpoint,
+      url: saved.url || base.url,
+    };
   } catch {
     return base;
   }
@@ -40,6 +46,9 @@ export function saveAiConfig(cfg: AiConfig): void {
 }
 
 const trimUrl = (url: string) => url.trim().replace(/\/+$/, "");
+
+/** URL của nguồn đang chọn; rỗng nghĩa là chưa cấu hình. */
+export const aiUrl = (cfg: AiConfig) => (cfg.provider === "cloud" ? cfg.endpoint : cfg.url).trim();
 
 export function describeAiError(err: unknown): string {
   if (err instanceof DOMException && (err.name === "AbortError" || err.name === "TimeoutError")) return "quá thời gian chờ";
@@ -63,6 +72,7 @@ export async function testAi(cfg: AiConfig): Promise<{ model: string; models: st
     if (!res.ok) throw new Error(res.status === 403 ? "Worker chưa cho phép domain này" : `HTTP ${res.status}`);
     return { model: String((await res.json())?.model || "").split("/").pop() || "", models: [] };
   }
+  if (!aiUrl(cfg)) throw new Error("chưa nhập URL Ollama");
   const models = await listOllamaModels(cfg.url);
   const wanted = cfg.model.trim();
   if (!models.length) throw new Error("Ollama chưa cài model nào");
@@ -95,6 +105,7 @@ export async function streamAi(
     target = trimUrl(cfg.endpoint);
     body = { context, messages: history }; // system prompt do Worker quản lý
   } else {
+    if (!aiUrl(cfg)) throw new Error("chưa nhập URL Ollama");
     const model = cfg.model.trim() || (await listOllamaModels(cfg.url))[0];
     if (!model) throw new Error("Ollama chưa cài model nào");
     target = `${trimUrl(cfg.url)}/api/chat`;
